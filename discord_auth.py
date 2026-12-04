@@ -8,13 +8,13 @@ from threading import Lock
 API='https://discord.com/api/v10'
 INVITE='https://discord.gg/Qcabk5txbw'
 REDIRECT='https://mdpd-production.up.railway.app/api/discord/callback'
-CACHE={}; CACHE_LOCK=Lock()
+CACHE={}; ROLE_CACHE={}; CACHE_LOCK=Lock()
 class DiscordError(Exception):pass
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()
 def snow(v):return isinstance(v,str) and bool(re.fullmatch(r'[0-9]{15,22}',v))
 def config():
     return {k:os.environ.get('DISCORD_'+k,'').strip() for k in ('CLIENT_ID','CLIENT_SECRET','BOT_TOKEN','GUILD_ID','ROLE_MAP')}
-def mapping(levels):
+def manual_mapping(levels):
     try:
         m=json.loads(config()['ROLE_MAP'] or '{}')
         if not isinstance(m,dict) or any(not snow(k) or not isinstance(v,str) or v not in levels for k,v in m.items()):raise ValueError()
@@ -47,6 +47,40 @@ def guild_path():
 def verify_guild():
     invite=request('/invites/Qcabk5txbw')
     if str(invite.get('guild',{}).get('id',''))!=config()['GUILD_ID']:raise DiscordError('Invite and configured server do not match.')
+def role_catalog(fresh=False):
+    g=config()['GUILD_ID']
+    if not fresh:
+        with CACHE_LOCK:
+            cached=ROLE_CACHE.get(g)
+            if cached and cached[0]>time.monotonic():return cached[1]
+    verify_guild()
+    rs=bot(guild_path()+'/roles')
+    if not isinstance(rs,list) or any(not isinstance(r,dict) or not snow(r.get('id')) or not isinstance(r.get('name'),str) for r in rs):raise DiscordError('Discord role list unavailable.')
+    with CACHE_LOCK:
+        ROLE_CACHE.clear();ROLE_CACHE[g]=(time.monotonic()+30,rs)
+    return rs
+def role_name(name):
+    return ' '.join(name.casefold().split())
+def discover_mapping(rs,levels,explicit,guild_id):
+    # Exact department rank names and a small set of known aliases only.
+    # Duplicate or ambiguous names cannot auto-map; managed roles never map.
+    aliases={role_name(r):r for r in levels}
+    for alias,rank in {'police officer':'Officer','lieutenant':'LT','police lieutenant':'LT','police sergeant':'Sergeant','police captain':'Captain','commander':'Police Commander','assistant chief':'Assistant Chief of Police','chief of police':'Chief','corporal':'Police Corporal','senior officer':'Senior Police Officer','probationary officer':'Probie','police cadet':'Cadet'}.items():
+        if rank in levels:aliases[alias]=rank
+    candidates={}
+    eligible={}
+    for r in rs:
+        rid=r['id']
+        if rid==guild_id or r.get('managed') or role_name(r['name'])=='@everyone':continue
+        eligible[rid]=r
+        rank=aliases.get(role_name(r['name']))
+        if rank:candidates.setdefault(rank,[]).append(rid)
+    result={ids[0]:rank for rank,ids in candidates.items() if len(ids)==1}
+    # Explicit ID mappings take precedence over discovery for that role.
+    result.update({rid:rank for rid,rank in explicit.items() if rid in eligible})
+    return result
+def mapping(levels,rs=None):
+    return discover_mapping(role_catalog() if rs is None else rs,levels,manual_mapping(levels),config()['GUILD_ID'])
 def member(uid,access=None,fresh=False):
     if not snow(uid):raise DiscordError('Invalid Discord user ID.')
     key=(config()['GUILD_ID'],uid)
@@ -164,9 +198,9 @@ def mutate(a,c,u,d,levels,require,one,integer,target,can_manage,audit,now):
     require(command(u,levels),'Captain+ only.',403)
     try:
         if a=='discord-roles':
-            verify_guild();g=bot(guild_path());rs=bot(guild_path()+'/roles');mp=mapping(levels)
+            rs=role_catalog(fresh=bool(d.get('refresh')));g=bot(guild_path());mp=mapping(levels,rs)
             require(isinstance(rs,list),'Discord role list unavailable.',502)
-            return {'guild':g.get('name','Discord server'),'roles':[{'id':r['id'],'name':r['name'],'position':r['position'],'managed':r.get('managed',False),'rank':mp.get(r['id']),'level':levels.get(mp.get(r['id']))} for r in sorted(rs,key=lambda r:r['position'],reverse=True)]}
+            return {'guild':g.get('name','Discord server'),'roles':[{'id':r['id'],'name':r['name'],'position':r['position'],'managed':r.get('managed',False),'rank':mp.get(r['id']),'level':levels.get(mp.get(r['id'])),'mapping_source':('Manual ID' if r['id'] in manual_mapping(levels) else 'Auto-detected') if r['id'] in mp else 'Unmapped'} for r in sorted(rs,key=lambda r:r['position'],reverse=True)]}
         if a in ('discord-bind','discord-unbind'):
             t=target(c,integer(d,'target_id'));require(t['id']!=u['id'] and can_manage(u,t),'Account outside your command authority.',403)
             if a=='discord-bind':
