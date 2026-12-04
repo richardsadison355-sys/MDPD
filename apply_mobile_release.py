@@ -56,3 +56,37 @@ s=rep(s,"try{if(f.dataset.endpoint==='password'","""try{if(f.dataset.endpoint===
 p.write_text(s)
 
 css.write_text(css.read_text()+'''\n.roster-reader{width:100%;margin-top:16px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f1f3f5}.roster-reader iframe{display:block;width:100%;height:78vh;min-height:480px;border:0}@media(max-width:850px){.roster-reader iframe{height:70dvh;min-height:360px}}\n''')
+
+# Render uploaded roster as authenticated page images, using the SOP reader layout.
+p=Path('app.py');s=p.read_text()
+s=rep(s,'import base64, binascii, os, sqlite3,','import fitz\nimport base64, binascii, os, sqlite3,')
+s=rep(s,"                if method=='GET' and path=='/api/roster.pdf':",'''                if method=='GET' and re.fullmatch(r'/api/roster-page/[0-9]{1,3}',path):
+                    record=one(c,"SELECT value FROM settings WHERE key='roster_pdf'")
+                    require(record,'Roster PDF has not been uploaded.',404)
+                    with fitz.open(stream=base64.b64decode(record['value'],validate=True),filetype='pdf') as doc:
+                        index=int(path.rsplit('/',1)[1])-1
+                        require(not doc.needs_pass and 0<=index<min(len(doc),100),'Page not found.',404)
+                        page=doc[index]; scale=min(2.0,1600/max(page.rect.width,page.rect.height))
+                        data=page.get_pixmap(matrix=fitz.Matrix(scale,scale),alpha=False).tobytes('png')
+                    self.send_response(200); self.send_header('Content-Type','image/png'); self.send_header('Cache-Control','private, no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data); return
+                if method=='GET' and path=='/api/roster.pdf':''')
+s=rep(s,"        return out\n    def mutate",'''        out['roster_page_count']=0
+        if out.get('roster_pdf_updated'):
+            record=one(c,"SELECT value FROM settings WHERE key='roster_pdf'")
+            if record:
+                try:
+                    with fitz.open(stream=base64.b64decode(record['value'],validate=True),filetype='pdf') as doc:
+                        if not doc.needs_pass: out['roster_page_count']=min(len(doc),100)
+                except Exception: pass
+        return out
+    def mutate''')
+s=rep(s,"            c.execute(\"INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf',?)\",(encoded,))",'''            try:
+                with fitz.open(stream=raw,filetype='pdf') as doc:
+                    require(not doc.needs_pass and 1<=len(doc)<=100,'Upload an unlocked PDF with 1–100 pages.',400)
+            except (ValueError,RuntimeError): raise APIError('Invalid or unreadable PDF.',400)
+            c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf',?)",(encoded,))''')
+p.write_text(s)
+p=Path('static/app.js');s=p.read_text()
+s=rep(s,'<div class="roster-reader"><iframe title="Official department personnel roster" src="/api/roster.pdf#view=FitH" loading="lazy"></iframe></div><p class="muted">View the official roster directly here. If your device does not support embedded PDFs, use Download PDF.</p>', '''<div class="sop-reader roster-pages">${S.roster_page_count? `<p class="muted">${S.roster_page_count} pages · Official personnel roster</p><div class="sop-pages">${Array.from({length:S.roster_page_count},(_,i)=>`<figure id="roster-page-${i+1}"><img src="/api/roster-page/${i+1}?v=${encodeURIComponent(S.roster_pdf_updated)}" alt="Official roster, page ${i+1} of ${S.roster_page_count}" loading="${i===0?'eager':'lazy'}"><figcaption>Page ${i+1} of ${S.roster_page_count}</figcaption></figure>`).join('')}</div>`:empty('Preview unavailable. Download the original PDF.')}</div>''')
+p.write_text(s)
+css.write_text(css.read_text()+'\n.roster-pages .sop-pages img{aspect-ratio:auto;height:auto;width:100%;object-fit:contain}\n')
