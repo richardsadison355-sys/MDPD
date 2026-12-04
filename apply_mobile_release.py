@@ -17,3 +17,40 @@ css.write_text(css.read_text()+'''
 }
 ''')
 html.write_text(html.read_text().replace('initial-scale=1','initial-scale=1,viewport-fit=cover'))
+
+
+# Administration and authenticated PDF roster.
+p=Path('app.py'); s=p.read_text()
+def rep(s,a,b):
+    assert a in s,a
+    return s.replace(a,b,1)
+s=rep(s,'import os, sqlite3,','import base64, binascii, os, sqlite3,')
+s=rep(s,'0<length<=100000',"0<length<=(2800000 if path=='/api/roster-upload' else 100000)")
+s=rep(s,"                if method=='GET' and (path=='/api/sop-original.pdf'", """                if method=='GET' and path=='/api/roster.pdf':
+                    record=one(c,"SELECT value FROM settings WHERE key='roster_pdf'")
+                    require(record,'Roster PDF has not been uploaded.',404)
+                    data=base64.b64decode(record['value'],validate=True)
+                    self.send_response(200); self.send_header('Content-Type','application/pdf'); self.send_header('Content-Disposition','inline; filename="MDPD-Personnel-Roster.pdf"'); self.send_header('Cache-Control','private, no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data); return
+                if method=='GET' and (path=='/api/sop-original.pdf'""")
+s=rep(s,'        return out\n    def mutate', '''        out['roster_pdf_updated']=(one(c,"SELECT value FROM settings WHERE key='roster_pdf_updated'") or {}).get('value')
+        return out
+    def mutate''')
+s=rep(s,"        if a=='profile-name':",'''        if a=='roster-upload':
+            require(n>=5)
+            encoded=d.get('pdf',''); require(isinstance(encoded,str) and len(encoded)<=2796304,'PDF must be under 2 MB.',400)
+            try: raw=base64.b64decode(encoded,validate=True)
+            except (ValueError,binascii.Error): raise APIError('Invalid PDF encoding.',400)
+            require(0<len(raw)<=2097152 and raw.startswith(b'%PDF-') and b'%%EOF' in raw[-2048:],'Choose a valid PDF under 2 MB.',400)
+            c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf',?)",(encoded,))
+            c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf_updated',?)",(now(),))
+            audit(c,u,'Roster PDF updated','Official personnel roster'); return
+        if a=='profile-name':''')
+p.write_text(s)
+p=Path('static/app.js');s=p.read_text()
+s=rep(s,"'Access Requests','Account Management'","'Administration','Access Requests'")
+s=rep(s,"case 'Roster':case 'Account Management':return heading(page,page==='Roster'?'Department personnel and call sign directory.':'Provision, edit, disable and reset personnel accounts.',n()>=5?btn('Create personnel account','account','','primary'):'')",'''case 'Roster':return heading('Official personnel roster','Department roster document · read-only PDF')+`<div class="card"><h3>MDPD Personnel Roster</h3>${S.roster_pdf_updated?`<p class="muted">Updated ${esc(datefmt(S.roster_pdf_updated))} · PDF document</p><div class="actions"><a href="/api/roster.pdf" target="_blank" rel="noopener">Open roster PDF</a><a href="/api/roster.pdf" download="MDPD-Personnel-Roster.pdf">Download PDF</a></div><p class="muted">Use your PDF viewer to zoom, print or save the roster.</p>`:empty('The official roster is awaiting upload by command.')}</div>`;
+case 'Administration':if(n()<5)return empty('Access restricted.');return heading('Administration','Provision, edit, disable and reset personnel accounts.',btn('Create personnel account','account','','primary'))+`<div class="card"><h3>Department administration</h3><div class="actions">${btn('Access requests','nav','Access Requests')}${btn('Upload / replace roster PDF','roster-upload')}${btn('Audit logs','nav','Audit Logs')}</div><p class="muted">The roster PDF is separate from login accounts and visible to all signed-in personnel.</p></div>`''')
+s=rep(s,"case 'manual-loa':",'''case 'roster-upload':if(n()<5)return;modal('Upload official roster PDF','roster-upload','<div class="wide"><label for="roster-file">Roster PDF (maximum 2 MB)</label><input id="roster-file" name="pdf" type="file" accept="application/pdf,.pdf" required></div>','','Publish roster','This replaces the roster document for all signed-in personnel. It does not change login accounts.');return;
+case 'manual-loa':''')
+s=rep(s,"try{if(f.dataset.endpoint==='password'","""try{if(f.dataset.endpoint==='roster-upload'){const file=d.pdf;if(!(file instanceof File)||file.size>2097152||!file.size)throw new Error('Choose a PDF under 2 MB.');const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));d.pdf=btoa(binary);}if(f.dataset.endpoint==='password'""")
+p.write_text(s)
