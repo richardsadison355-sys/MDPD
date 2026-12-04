@@ -89,3 +89,9 @@ assert run({'user':{'id':'123456789012345691','username':'test-personnel'},'role
 assert run({'user':{'id':'123456789012345692','bot':True},'roles':[r2]})=='skipped'
 assert run({'user':{'id':'123456789012345693'},'roles':[]})=='unranked'
 print('Automatic Discord provisioning tests passed.')
+
+actual=[["1577444645196136630","MDPD Police Cadet","Cadet"],["1577444645892522137","MDPD Police Officer","Officer"],["1577444646702026752","MDPD Senior Officer","Senior Police Officer"],["1577444647716790524","MDPD Police Corporal","Police Corporal"],["1577444649142853796","MDPD Police Sergeant","Sergeant"],["1577444650510327912","MDPD Police Lieutenant","LT"],["1577444651990777916","MDPD Police Captain","Captain"],["1577444652821516312","MDPD Police Commander","Police Commander"],["1577444653848989866","Deputy Chief of Police","Deputy Chief"],["1577444654666752041","Assistant Chief of Police","Assistant Chief of Police"],["1577444655425912854","Chief of Police","Chief"]]
+full_levels={r:i for i,(_,_,r) in enumerate(actual)}
+rs=[{'id':rid,'name':'★》'+name+'《★','managed':False} for rid,name,rank in actual]
+assert d.discover_mapping(rs,full_levels,{},'1577067731960991847')=={rid:rank for rid,name,rank in actual}
+print('Verified decorated ACRP rank names mapping tests passed.')

@@ -61,6 +61,9 @@ def role_catalog(fresh=False):
     return rs
 def role_name(name):
     value=' '.join(name.casefold().split())
+    if value.startswith('★》') and value.endswith('《★'):
+        value=value[2:-2].strip()
+        if value.startswith('mdpd '):value=value[5:].strip()
     return value[7:].strip() if value.startswith('mdpd | ') else value
 def generated_rank_role(r,levels):
     return r.get('name','') in {'MDPD | '+rank for rank in levels}
@@ -68,7 +71,7 @@ def discover_mapping(rs,levels,explicit,guild_id):
     # Exact department rank names and a small set of known aliases only.
     # Duplicate or ambiguous names cannot auto-map; managed roles never map.
     aliases={role_name(r):r for r in levels}
-    for alias,rank in {'police officer':'Officer','lieutenant':'LT','police lieutenant':'LT','police sergeant':'Sergeant','police captain':'Captain','commander':'Police Commander','assistant chief':'Assistant Chief of Police','chief of police':'Chief','corporal':'Police Corporal','senior officer':'Senior Police Officer','probationary officer':'Probie','police cadet':'Cadet'}.items():
+    for alias,rank in {'police officer':'Officer','lieutenant':'LT','police lieutenant':'LT','police sergeant':'Sergeant','police captain':'Captain','commander':'Police Commander','assistant chief':'Assistant Chief of Police','chief of police':'Chief','corporal':'Police Corporal','senior officer':'Senior Police Officer','probationary officer':'Probie','police cadet':'Cadet','police corporal':'Police Corporal','police commander':'Police Commander','deputy chief of police':'Deputy Chief'}.items():
         if rank in levels:aliases[alias]=rank
     candidates={}
     eligible={}
@@ -296,7 +299,7 @@ def provision_worker(db,levels,one,audit,now,hashpw):
             print('[MDPD] Discord provisioning: '+json.dumps(counts),flush=True)
         except Exception as exc:
             SYNC_STATUS={'status':'Unavailable; will retry','checked_at':now()}
-            print('[MDPD] Discord provisioning unavailable: '+type(exc).__name__,flush=True)
+            print('[MDPD] Discord provisioning unavailable: '+(str(exc) if isinstance(exc,DiscordError) else type(exc).__name__),flush=True)
         time.sleep(120)
 def verify_session(c,u,s,levels,one):
     if not u or not s:return u,s
