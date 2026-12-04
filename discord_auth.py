@@ -142,6 +142,7 @@ def cap_user(u,rank,levels):
     v['level']=min(u['level'],levels[v['rank']],levels[rank])
     return v
 def migrate(c):
+    c.execute('CREATE TABLE IF NOT EXISTS discord_profile_meta(discord_id TEXT PRIMARY KEY,banner TEXT NOT NULL,premium_type INTEGER NOT NULL,verified_at INTEGER NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS profile_avatars(user_id INTEGER PRIMARY KEY REFERENCES users(id),image BLOB NOT NULL,version TEXT NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),discord_id TEXT NOT NULL UNIQUE,linked_at TEXT NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_oauth_states(state TEXT PRIMARY KEY,expires INTEGER NOT NULL,local_user INTEGER,local_session TEXT)')
@@ -228,6 +229,7 @@ def callback(h,c,levels,one,audit,now,hashpw):
             if not one(c,'SELECT token FROM sessions WHERE token=? AND user_id=? AND expires>?',(row['local_session'],local['id'],int(time.time()))):raise DiscordError('Local session expired.')
             c.execute('INSERT OR IGNORE INTO discord_links VALUES(?,?,?)',(local['id'],uid,now()));audit(c,current,'Discord account linked','Verified Discord ID '+uid)
         elif not existing:raise DiscordError('Account link removed.')
+        record_profile_meta(c,uid,me)
         token=secrets.token_urlsafe(32);csrf=secrets.token_urlsafe(24);t=int(time.time())
         c.execute('DELETE FROM sessions WHERE expires<?',(t,));c.execute('DELETE FROM discord_sessions WHERE token NOT IN (SELECT token FROM sessions)')
         c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(digest(token),local['id'],csrf,t+43200))
@@ -372,6 +374,60 @@ def update_avatar(c,u,d,require,audit):
         c.execute('INSERT INTO profile_avatars VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET image=excluded.image,version=excluded.version',(u['id'],raw,version))
     audit(c,u,'Profile picture updated','Custom picture' if mode=='upload' else 'Discord/default picture')
     return {'ok':True}
+PROFILE_VERIFY_TTL=43200
+BANNER_CACHE={}
+def safe_banner(value):
+    return value if isinstance(value,str) and re.fullmatch(r'(?:a_)?[0-9a-fA-F]{32}',value) else ''
+def record_profile_meta(c,uid,me):
+    if not snow(uid) or me.get('id')!=uid:raise DiscordError('Profile identity mismatch.')
+    premium=me.get('premium_type')
+    if type(premium) is not int or premium not in (0,1,2,3):premium=-1
+    c.execute('INSERT INTO discord_profile_meta VALUES(?,?,?,?) ON CONFLICT(discord_id) DO UPDATE SET banner=excluded.banner,premium_type=excluded.premium_type,verified_at=excluded.verified_at',(uid,safe_banner(me.get('banner')),premium,int(time.time())))
+def banner_details(c,uid,one):
+    if not snow(uid):return {'banner_url':'','banner_animated':False,'nitro_status':'unverified'}
+    meta=one(c,'SELECT * FROM discord_profile_meta WHERE discord_id=?',(uid,))
+    recent=bool(meta and 0<=int(time.time())-meta['verified_at']<PROFILE_VERIFY_TTL)
+    premium=meta['premium_type'] if recent else -1
+    # Only full Nitro (type 2) qualifies. Do not infer paid status from boosting, badges, or a GIF hash.
+    status='verified' if premium==2 else 'not_eligible' if premium in (0,1,3) else 'unverified'
+    banner=safe_banner(meta['banner']) if recent else ''
+    try:
+        with CACHE_LOCK:cached=BANNER_CACHE.get(uid)
+        if cached and cached[0]>time.monotonic():user=cached[1]
+        else:
+            user=bot('/users/'+uid)
+            if not isinstance(user,dict) or user.get('id')!=uid:raise DiscordError('Profile identity mismatch.')
+            with CACHE_LOCK:
+                if len(BANNER_CACHE)>5000:BANNER_CACHE.clear()
+                BANNER_CACHE[uid]=(time.monotonic()+60,user)
+        if 'banner' in user:banner=safe_banner(user['banner'])
+    except DiscordError:pass
+    animated=bool(banner.startswith('a_') and status=='verified')
+    url='https://cdn.discordapp.com/banners/'+uid+'/'+banner+('.gif' if animated else '.png')+'?size=1024' if banner else ''
+    return {'banner_url':'/api/profile-banner?v='+digest(url)[:20] if url else '', 'banner_animated':animated,'nitro_status':status,'cdn_url':url}
+def serve_banner(h,c,u,one):
+    link=one(c,'SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],))
+    raw=None;mime='image/png'
+    if link:
+        details=banner_details(c,link['discord_id'],one)
+        url=details['cdn_url']
+        if url:
+            try:
+                with urlopen(Request(url,headers={'User-Agent':'MDPD-ACRP-Portal/1.0'}),timeout=8) as r:
+                    if urlparse(r.geturl()).hostname!='cdn.discordapp.com':raise ValueError()
+                    data=r.read(10000001)
+                if len(data)>10000000:raise ValueError()
+                with Image.open(io.BytesIO(data)) as im:
+                    if im.width*im.height>8000000:raise ValueError()
+                    if details['banner_animated'] and im.format=='GIF':
+                        # Preserve original verified Discord animation, never uploaded or user-supplied URLs.
+                        raw=data;mime='image/gif'
+                    else:
+                        out=io.BytesIO();im.convert('RGB').save(out,format='PNG');raw=out.getvalue()
+            except (OSError,ValueError,Image.DecompressionBombError):pass
+    if raw is None:
+        h.send_response(404);h.send_header('Content-Length','0');h.end_headers();return
+    h.send_response(200);h.send_header('Content-Type',mime);h.send_header('Content-Length',str(len(raw)));h.send_header('Cache-Control','private, no-store');h.send_header('X-Content-Type-Options','nosniff');h.end_headers();h.wfile.write(raw)
 def state(c,u,s,levels,one,rows):
     link=one(c,'SELECT discord_id,linked_at FROM discord_links WHERE user_id=?',(u['id'],))
     out={'configured':ready(),'linked':link,'session_rank':s.get('discord_rank'),'role_ids':s.get('discord_role_ids',[]),'avatar_url':''}
@@ -383,6 +439,9 @@ def state(c,u,s,levels,one,rows):
             url=avatar_url(member(link['discord_id']))
             if url:out['avatar_url']='/api/profile-avatar?v='+digest(url)[:20]
         except DiscordError:pass
+    out.update({'banner_url':'','banner_animated':False,'nitro_status':'unverified'})
+    if link:
+        profile=banner_details(c,link['discord_id'],one);profile.pop('cdn_url',None);out.update(profile)
     if u['level']>=5 and levels.get(u['rank'],-1)>=5:
         out['provisioning']=dict(SYNC_STATUS)
         out['bindings']=bindings(c)

@@ -106,3 +106,21 @@ try:d.clean_avatar('not an image')
 except (ValueError,OSError):pass
 else:raise AssertionError('Invalid avatar accepted')
 print('Profile avatar validation tests passed.')
+
+# Nitro must be explicitly returned by the authenticated OAuth identity endpoint.
+saved_bot=d.bot
+try:
+    d.bot=lambda *args,**kwargs:{'id':uid,'banner':'a_'+'c'*32}
+    d.record_profile_meta(p,uid,{'id':uid,'premium_type':2,'banner':'a_'+'c'*32})
+    assert d.banner_details(p,uid,one)['banner_animated']
+    assert d.banner_details(p,uid,one)['cdn_url'].endswith('.gif?size=1024')
+    for premium in (0,1,3,None,True):
+        d.record_profile_meta(p,uid,{'id':uid,'premium_type':premium,'banner':'a_'+'c'*32})
+        assert not d.banner_details(p,uid,one)['banner_animated']
+        assert d.banner_details(p,uid,one)['cdn_url'].endswith('.png?size=1024')
+    d.record_profile_meta(p,uid,{'id':uid,'premium_type':2,'banner':'a_'+'c'*32})
+    p.execute('UPDATE discord_profile_meta SET verified_at=0 WHERE discord_id=?',(uid,))
+    assert not d.banner_details(p,uid,one)['banner_animated']
+    assert d.safe_banner('https://evil.example')==''
+finally:d.bot=saved_bot
+print('Discord banner and Nitro eligibility tests passed.')
