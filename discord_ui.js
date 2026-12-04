@@ -28,18 +28,48 @@ async function prepareProfileAvatar(file){
  return canvas.toDataURL('image/jpeg',.88).split(',')[1];
  }finally{URL.revokeObjectURL(url)}
 }
+const managementNavigation=[
+ ['Workspace',[['Overview','Dashboard'],['Messages','Inbox']]],
+ ['Personnel',[['Roster','Personnel Directory'],['Attendance','Attendance'],['Activity','Activity Records'],['Leave Requests','Leave Requests'],['LOA Requests','Leave Requests'],['Promotions','Promotion Requests'],['Promotion Requests','Promotion Requests'],['Training Scores','Training Records']]],
+ ['Police Operations',[['Reports','Police Reports'],['Report Review','Report Review'],['Radio SOP','Radio Procedures'],['SOP Library','Policy Library']]],
+ ['Training & Development',[['Evaluation Writing','Field Training Evaluations'],['Training SOP','Training Handbook']]],
+ ['Administration',[['Administration','Account Management'],['Disciplinary Management','Disciplinary Records'],['Access Requests','Access Requests'],['Discord Integration','Discord Management'],['Audit Logs','Audit Logs']]],
+ ['My Account',[['My Profile','Profile Settings'],['My Files','My Personnel File']]]
+];
+const managementNames=Object.fromEntries(managementNavigation.flatMap(([,items])=>items));
 function modernNavigation(){
  if(!S.user)return;
  const side=document.querySelector('.sidebar'),bar=document.querySelector('.topbar');if(!side||!bar)return;
- const buttons=[...side.querySelectorAll('.navbtn')];
- if(!side.querySelector('.nav-search')){
- const search=document.createElement('div');search.className='nav-search';
- const input=document.createElement('input');input.type='search';input.placeholder='Find a page…';input.setAttribute('aria-label','Search navigation');search.append(input);
- const brand=side.querySelector('.brand');if(brand)brand.after(search);else side.prepend(search);
- input.addEventListener('input',()=>{const q=input.value.trim().toLowerCase();for(const b of buttons)b.hidden=!!q&&!b.textContent.toLowerCase().includes(q);});
+ const buttons=[...side.querySelectorAll('.navbtn[data-action="nav"][data-id]')];
+ if(buttons.length&&!side.querySelector('.management-menu')){
+  const originalGroups=new Map();
+  let group='Other Services';
+  for(const el of side.querySelectorAll('.navlabel,.navbtn[data-action="nav"][data-id]')){
+   if(el.classList.contains('navlabel'))group=el.textContent.trim();
+   else originalGroups.set(el,group);
+  }
+  const menu=document.createElement('nav');menu.className='management-menu';menu.setAttribute('aria-label','Personnel navigation');
+  const search=document.createElement('div');search.className='nav-search';
+  const input=document.createElement('input');input.type='search';input.placeholder='Search pages';input.setAttribute('aria-label','Search navigation');search.append(input);menu.append(search);
+  const used=new Set(),sections=[];
+  function section(name,entries){
+   if(!entries.length)return;
+   const block=document.createElement('section');block.className='management-section';
+   const label=document.createElement('div');label.className='management-section-label';label.textContent=name;block.append(label);
+   for(const b of entries){const original=b.textContent.trim();b.textContent=managementNames[b.dataset.id]||original;b.setAttribute('aria-current',page===b.dataset.id?'page':'false');b.classList.toggle('active',page===b.dataset.id);block.append(b);used.add(b)}
+   menu.append(block);sections.push(block)
+  }
+  for(const [name,items] of managementNavigation){const entries=items.flatMap(([id])=>buttons.filter(b=>b.dataset.id===id&&!used.has(b)));section(name,entries)}
+  const remaining=new Map();
+  for(const b of buttons){if(used.has(b))continue;const old=originalGroups.get(b)||'Other Services';const name=({DEPARTMENT:'Department Services','PERSONNEL SERVICES':'Personnel Services',ADMINISTRATIVE:'Additional Administration',ACCOUNT:'Account Services',FTO:'Training Services','MDPD - POLICE':'Police Services'})[old]||old||'Other Services';if(!remaining.has(name))remaining.set(name,[]);remaining.get(name).push(b)}
+  for(const [name,entries] of remaining)section(name,entries);
+  for(const label of side.querySelectorAll('.navlabel'))label.hidden=true;
+  const brand=side.querySelector('.brand');if(brand)brand.after(menu);else side.prepend(menu);
+  input.addEventListener('input',()=>{const q=input.value.trim().toLowerCase();for(const block of sections){let visible=0;for(const b of block.querySelectorAll('.navbtn')){b.hidden=!!q&&!((b.textContent+' '+b.dataset.id).toLowerCase().includes(q));if(!b.hidden)visible++}block.hidden=!visible}});
  }
- const symbols={Overview:'⌂',Roster:'☷','SOP Library':'▤',Messages:'✉','My Profile':'◉','My Files':'▣',Administration:'⚙','Discord Integration':'↔','Audit Logs':'▧','Disciplinary Management':'⚑','Access Requests':'✓'};
- for(const b of buttons){if(b.classList.contains('active'))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');if(!b.querySelector('.nav-icon')){const icon=document.createElement('span');icon.className='nav-icon';icon.setAttribute('aria-hidden','true');icon.textContent=symbols[b.dataset.id]||'•';b.prepend(icon)}}
- if(!bar.querySelector('.nav-breadcrumb')){const crumb=document.createElement('div');crumb.className='nav-breadcrumb';crumb.textContent='Personnel portal / '+page;bar.prepend(crumb)}
- const wrapper=bar.querySelector('.discord-header-avatar');if(wrapper){wrapper.setAttribute('role','button');wrapper.setAttribute('tabindex','0');wrapper.setAttribute('aria-label','Open My Profile');wrapper.onclick=()=>{page='My Profile';render();window.scrollTo(0,0)};wrapper.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();wrapper.click()}}}
+ for(const b of side.querySelectorAll('.navbtn[data-action="nav"]')){b.classList.toggle('active',page===b.dataset.id);if(page===b.dataset.id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
+ const mobileNames={Overview:'Dashboard',Roster:'Personnel','SOP Library':'Policies',Messages:'Inbox'};
+ for(const b of document.querySelectorAll('.phone-tabs button')){const label=mobileNames[b.dataset.id]||(b.dataset.action==='mobile'?'Menu':b.textContent.trim());const count=b.dataset.id==='Messages'?b.textContent.match(/\(\d+\)/)?.[0]:null;b.textContent=label+(count?' '+count:'')}
+ if(!bar.querySelector('.nav-breadcrumb')){const crumb=document.createElement('div');crumb.className='nav-breadcrumb';crumb.textContent=managementNames[page]||page;bar.prepend(crumb)}
+ const wrapper=bar.querySelector('.discord-header-avatar');if(wrapper){wrapper.setAttribute('role','button');wrapper.setAttribute('tabindex','0');wrapper.setAttribute('aria-label','Open Profile Settings');wrapper.onclick=()=>{page='My Profile';render();window.scrollTo(0,0)};wrapper.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();wrapper.click()}}}
 }
