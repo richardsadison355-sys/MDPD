@@ -37,6 +37,8 @@ const managementNavigation=[
  ['My Account',[['My Profile','Profile Settings'],['My Files','My Personnel File']]]
 ];
 const managementNames=Object.fromEntries(managementNavigation.flatMap(([,items])=>items));
+let managementScroll=0;
+let managementSearch='';
 function modernNavigation(){
  if(!S.user)return;
  const side=document.querySelector('.sidebar'),bar=document.querySelector('.topbar');if(!side||!bar)return;
@@ -65,11 +67,15 @@ function modernNavigation(){
   for(const [name,entries] of remaining)section(name,entries);
   for(const label of side.querySelectorAll('.navlabel'))label.hidden=true;
   const brand=side.querySelector('.brand');if(brand)brand.after(menu);else side.prepend(menu);
-  input.addEventListener('input',()=>{const q=input.value.trim().toLowerCase();for(const block of sections){let visible=0;for(const b of block.querySelectorAll('.navbtn')){b.hidden=!!q&&!((b.textContent+' '+b.dataset.id).toLowerCase().includes(q));if(!b.hidden)visible++}block.hidden=!visible}});
+  input.value=managementSearch;
+  const filter=()=>{managementSearch=input.value;const q=input.value.trim().toLowerCase();for(const block of sections){let visible=0;for(const b of block.querySelectorAll('.navbtn')){b.hidden=!!q&&!((b.textContent+' '+b.dataset.id).toLowerCase().includes(q));if(!b.hidden)visible++}block.hidden=!visible}};
+  input.addEventListener('input',filter);filter();
+  side.scrollTop=managementScroll;
+  side.addEventListener('scroll',()=>{if(side.isConnected&&(side.clientHeight>0))managementScroll=side.scrollTop},{passive:true});
  }
  for(const b of side.querySelectorAll('.navbtn[data-action="nav"]')){b.classList.toggle('active',page===b.dataset.id);if(page===b.dataset.id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
  const mobileNames={Overview:'Dashboard',Roster:'Personnel','SOP Library':'Policies',Messages:'Inbox'};
  for(const b of document.querySelectorAll('.phone-tabs button')){const label=mobileNames[b.dataset.id]||(b.dataset.action==='mobile'?'Menu':b.textContent.trim());const count=b.dataset.id==='Messages'?b.textContent.match(/\(\d+\)/)?.[0]:null;b.textContent=label+(count?' '+count:'')}
  if(!bar.querySelector('.nav-breadcrumb')){const crumb=document.createElement('div');crumb.className='nav-breadcrumb';crumb.textContent=managementNames[page]||page;bar.prepend(crumb)}
- const wrapper=bar.querySelector('.discord-header-avatar');if(wrapper){wrapper.setAttribute('role','button');wrapper.setAttribute('tabindex','0');wrapper.setAttribute('aria-label','Open Profile Settings');wrapper.onclick=()=>{page='My Profile';render();window.scrollTo(0,0)};wrapper.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();wrapper.click()}}}
+ const wrapper=bar.querySelector('.discord-header-avatar');if(wrapper){wrapper.setAttribute('role','button');wrapper.setAttribute('tabindex','0');wrapper.setAttribute('aria-label','Open Profile Settings');wrapper.onclick=()=>{page='My Profile';render()};wrapper.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();wrapper.click()}}}
 }

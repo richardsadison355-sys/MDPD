@@ -33,7 +33,7 @@ case 'profile-avatar-reset':modal('Restore Discord profile picture','profile-ava
 case 'profile-name':modal(""")
 s=rep(s,"try{if(f.dataset.endpoint==='roster-upload')","try{if(f.dataset.endpoint==='profile-avatar'&&d.mode==='upload'){d.picture=await prepareProfileAvatar(d.picture);}if(f.dataset.endpoint==='roster-upload')")
 p.write_text(s+'\n'+Path('discord_ui.js').read_text())
-p=Path('static/index.html');s=p.read_text();p.write_text(rep(s,'/app.js?v=fto-1','/app.js?v=management-nav-11'))
+p=Path('static/index.html');s=p.read_text();p.write_text(rep(s,'/app.js?v=fto-1','/app.js?v=management-nav-12'))
 p=Path('static/style.css');p.write_text(p.read_text()+'\n.discord-login{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.discord-button{display:inline-block;background:#5865f2;color:white!important;font-weight:700;text-decoration:none;border-radius:8px;padding:12px 16px;margin:8px 0;min-height:44px}.discord-login .discord-button{display:block;text-align:center}#discord-role-results{margin-top:16px}\n')
 
 p=Path('static/style.css');p.write_text(p.read_text()+'\n.discord-avatar{width:46px;height:46px;object-fit:cover;border-radius:50%;border:2px solid #d4af52;background:#e4ece5;flex-shrink:0}.discord-avatar-slot{display:flex!important;align-items:center;gap:10px}.discord-header-avatar{display:inline-flex;align-items:center;flex-shrink:0}.discord-profile-heading{display:flex;align-items:center;gap:14px;margin-bottom:12px}.discord-profile-heading .discord-avatar{width:76px;height:76px}.discord-profile-heading h3,.discord-profile-heading p{margin:0}@media(max-width:520px){.discord-avatar-slot{gap:6px}.discord-avatar-slot .discord-avatar{width:34px;height:34px}}\n')
@@ -63,3 +63,16 @@ p=Path('static/style.css');p.write_text(p.read_text()+'''
 @media(max-width:850px){.sidebar.open{padding:18px 16px;box-shadow:8px 0 24px #0002}.sidebar .management-menu .navbtn{min-height:44px}.phone-tabs{background:#fff;border-top:1px solid #c8d5cb;box-shadow:none;gap:0;padding-left:4px;padding-right:4px}.phone-tabs button{font-size:11px;font-weight:600;min-height:44px;border:0;border-radius:5px;color:#4c6253;background:transparent;white-space:nowrap}.phone-tabs button[aria-current=page]{background:#e5eee7;color:#163c27;box-shadow:none;border:0}.phone-tabs button:hover{background:#e5eee7;color:#163c27}.phone-tabs button span{display:none}.topbar{padding:12px}}
 ''')
 p=Path('static/index.html');p.write_text(p.read_text().replace('/style.css?v=modern-nav-4','/style.css?v=management-nav-5'))
+
+# Preserve the viewport and sidebar position when the application rebuilds its page.
+p=Path('static/app.js');s=p.read_text()
+s=rep(s,'case \'nav\':page=id;render();return;',"""case 'nav':{
+ const y=window.scrollY,x=window.scrollX,side=document.querySelector('.sidebar');
+ if(side&&side.clientHeight>0)managementScroll=side.scrollTop;
+ page=id;render();
+ requestAnimationFrame(()=>{window.scrollTo({top:y,left:x,behavior:'instant'});const nav=document.querySelector('.sidebar');if(nav&&nav.clientHeight>0)nav.scrollTop=managementScroll;});
+ return;
+}""")
+p.write_text(s)
+p=Path('static/style.css');p.write_text(p.read_text()+'\nhtml{scroll-behavior:auto}.sidebar{overflow-anchor:none;overscroll-behavior-y:contain}\n')
+p=Path('static/index.html');p.write_text(p.read_text().replace('/style.css?v=management-nav-5','/style.css?v=management-nav-6'))

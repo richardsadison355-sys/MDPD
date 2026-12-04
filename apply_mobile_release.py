@@ -7,7 +7,7 @@ def replace(old,new):
     s=s.replace(old,new)
 replace('r.map(c=>`<td>${c}</td>`)', 'r.map((c,i)=>`<td data-label="${esc(heads[i])}">${c}</td>`)')
 replace('<main class="main">${view()}</main></div></div>', '''<main class="main">${view()}</main><nav class="phone-tabs" aria-label="Mobile navigation">${[['Overview','⌂','Home'],['Roster','☷','Roster'],['SOP Library','▤','SOP'],['Messages','✉','Inbox']].map(([p,icon,label])=>`<button data-action="nav" data-id="${p}" ${page===p?'aria-current="page"':''}><span aria-hidden="true">${icon}</span>${label}${p==='Messages'&&unread?` (${unread})`:''}</button>`).join('')}<button data-action="mobile" aria-label="More navigation"><span aria-hidden="true">☰</span>More</button></nav></div><button class="phone-scrim" data-action="mobile" aria-label="Close menu"></button></div>''')
-replace("case 'nav':page=id;render();return;case 'mobile':$('.sidebar').classList.toggle('open');return;", "case 'nav':page=id;render();window.scrollTo(0,0);return;case 'mobile':{const open=$('.sidebar').classList.toggle('open');$('.shell').classList.toggle('drawer-open',open);return;}")
+replace("case 'nav':page=id;render();return;case 'mobile':$('.sidebar').classList.toggle('open');return;", "case 'nav':page=id;render();return;case 'mobile':{const open=$('.sidebar').classList.toggle('open');$('.shell').classList.toggle('drawer-open',open);return;}")
 replace('<details class="sop-accessible"><summary>', '<details class="sop-accessible" ${matchMedia("(max-width: 850px)").matches?"open":""}><summary>')
 js.write_text(s)
 css.write_text(css.read_text()+'''
