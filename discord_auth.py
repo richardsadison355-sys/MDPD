@@ -82,7 +82,7 @@ def discover_mapping(rs,levels,explicit,guild_id):
     return result
 def bindings(c):
     if c is None:return {}
-    return {r['rank']:r['role_id'] for r in c.execute('SELECT rank,role_id FROM discord_rank_bindings WHERE guild_id=?',(config()['GUILD_ID'],))}
+    return {rank:role_id for rank,role_id in c.execute('SELECT rank,role_id FROM discord_rank_bindings WHERE guild_id=?',(config()['GUILD_ID'],))}
 def mapping(levels,rs=None,c=None):
     rs=role_catalog() if rs is None else rs
     bound=bindings(c)
