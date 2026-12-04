@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: mdpd-acrp-dev
+    runtime: python
+    plan: free
+    buildCommand: python -m zipfile -e MDPD_ACRP_GitHub_Ready.zip . && python -m py_compile app.py
+    startCommand: python app.py
+    healthCheckPath: /api/public
+    envVars:
+      - key: MDPD_HOST
+        value: 0.0.0.0
+      - key: MDPD_SECURE_COOKIE
+        value: "1"
+      - key: MDPD_CHIEF_PASSWORD
+        generateValue: true
