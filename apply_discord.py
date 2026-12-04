@@ -24,5 +24,5 @@ s=rep(s,"case 'My Profile':return","case 'Discord Integration':return discordInt
 s=rep(s,"case 'public-login':","case 'discord-load-roles':await discordLoadRoles();return;\ncase 'public-login':")
 s=rep(s,'<main class="main">${view()}</main>','<main class="main">${discordNotice()}${view()}</main>')
 p.write_text(s+'\n'+Path('discord_ui.js').read_text())
-p=Path('static/index.html');s=p.read_text();p.write_text(rep(s,'/app.js?v=fto-1','/app.js?v=discord-browser-fix-4'))
+p=Path('static/index.html');s=p.read_text();p.write_text(rep(s,'/app.js?v=fto-1','/app.js?v=discord-bindings-5'))
 p=Path('static/style.css');p.write_text(p.read_text()+'\n.discord-login{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.discord-button{display:inline-block;background:#5865f2;color:white!important;font-weight:700;text-decoration:none;border-radius:8px;padding:12px 16px;margin:8px 0;min-height:44px}.discord-login .discord-button{display:block;text-align:center}#discord-role-results{margin-top:16px}\n')

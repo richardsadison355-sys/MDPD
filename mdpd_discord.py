@@ -31,6 +31,23 @@ def handle(h,method,path,db,levels):
         if api:
             if not hmac.compare_digest(h.headers.get('Authorization','').encode(),('Bearer '+key).encode()):
                 h.reply({'error':'Unauthorized'},401);return True
+            if path==prefix+'bindings' and method in ('GET','POST'):
+                import discord_auth as auth
+                with db() as c:
+                    auth.migrate(c)
+                    if method=='POST':
+                        if h.headers.get('Content-Type','').split(';')[0]!='application/json':raise ValueError()
+                        d=json.loads(body(h))
+                        actor=d.get('actor');guild=d.get('guild_id')
+                        if guild!=auth.config()['GUILD_ID'] or not auth.snow(actor):h.reply({'error':'Wrong guild or administrator'},403);return True
+                        # Recheck ownership directly, not just the dashboard session's claim.
+                        g=auth.bot(auth.guild_path())
+                        m=auth.member(actor,fresh=True)
+                        if str(g.get('owner_id'))!=actor:h.reply({'error':'Only Discord server owner may modify bindings'},403);return True
+                        try:auth.save_binding(c,d.get('rank'),d.get('role_id',''),levels,'discord:'+actor)
+                        except auth.DiscordError as e:h.reply({'error':str(e)},400);return True
+                    result=auth.bindings(c)
+                h.reply({'version':1,'guild_id':auth.config()['GUILD_ID'],'bindings':result,'role_levels':levels});return True
             if path==prefix+'roster' and method=='GET':
                 with db() as c:
                     tables(c)

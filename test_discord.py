@@ -34,3 +34,17 @@ assert not d.flow_matches({},'')
 assert '; Path=/; HttpOnly; Secure; SameSite=Lax;' in d.cookie(None,s1,600)
 assert d.flow_name(s1)+'=;' in d.cookie(None,'',0,s1)
 print('Discord browser state tests passed.')
+
+os.environ['DISCORD_GUILD_ID']='123456789012345684'
+assert d.role_name('MDPD | Police Officer')=='police officer'
+d.role_catalog=lambda fresh=False:roles+[{'id':'123456789012345685','name':'MDPD | Chief','managed':False}]
+d.save_binding(c,'Officer','123456789012345683',levels,'test')
+assert d.bindings(c)=={'Officer':'123456789012345683'}
+assert d.mapping(levels,c=c).get('123456789012345678') is None
+assert d.rank_for({'roles':['123456789012345683']},levels,c)=='Officer'
+try:d.save_binding(c,'Captain','123456789012345683',levels,'test')
+except d.DiscordError:pass
+else:raise AssertionError('Duplicate binding accepted')
+d.save_binding(c,'Officer','',levels,'test')
+assert not d.bindings(c)
+print('Shared role binding tests passed.')

@@ -60,7 +60,8 @@ def role_catalog(fresh=False):
         ROLE_CACHE.clear();ROLE_CACHE[g]=(time.monotonic()+30,rs)
     return rs
 def role_name(name):
-    return ' '.join(name.casefold().split())
+    value=' '.join(name.casefold().split())
+    return value[7:].strip() if value.startswith('mdpd | ') else value
 def discover_mapping(rs,levels,explicit,guild_id):
     # Exact department rank names and a small set of known aliases only.
     # Duplicate or ambiguous names cannot auto-map; managed roles never map.
@@ -79,8 +80,30 @@ def discover_mapping(rs,levels,explicit,guild_id):
     # Explicit ID mappings take precedence over discovery for that role.
     result.update({rid:rank for rid,rank in explicit.items() if rid in eligible})
     return result
-def mapping(levels,rs=None):
-    return discover_mapping(role_catalog() if rs is None else rs,levels,manual_mapping(levels),config()['GUILD_ID'])
+def bindings(c):
+    if c is None:return {}
+    return {r['rank']:r['role_id'] for r in c.execute('SELECT rank,role_id FROM discord_rank_bindings WHERE guild_id=?',(config()['GUILD_ID'],))}
+def mapping(levels,rs=None,c=None):
+    rs=role_catalog() if rs is None else rs
+    bound=bindings(c)
+    result=discover_mapping(rs,levels,manual_mapping(levels),config()['GUILD_ID'])
+    # A saved binding replaces automatic and environment mappings for that rank.
+    result={rid:rank for rid,rank in result.items() if rank not in bound and rid not in bound.values()}
+    eligible={r['id'] for r in rs if not r.get('managed') and r['id']!=config()['GUILD_ID'] and r['name']!='@everyone'}
+    result.update({rid:rank for rank,rid in bound.items() if rid in eligible and rank in levels})
+    return result
+def save_binding(c,rank,rid,levels,actor):
+    if rank not in levels:raise DiscordError('Invalid website rank.')
+    guild=config()['GUILD_ID']
+    if not snow(guild):raise DiscordError('Server ID missing.')
+    if rid:
+        if not snow(rid):raise DiscordError('Invalid Discord role ID.')
+        rs=role_catalog(fresh=True)
+        if not any(r['id']==rid and rid!=guild and not r.get('managed') and r['name']!='@everyone' for r in rs):raise DiscordError('Role unavailable or managed.')
+        if c.execute('SELECT 1 FROM discord_rank_bindings WHERE guild_id=? AND role_id=? AND rank<>?',(guild,rid,rank)).fetchone():raise DiscordError('Role is already bound to another rank.')
+        c.execute('INSERT INTO discord_rank_bindings(guild_id,rank,role_id,updated_by) VALUES(?,?,?,?) ON CONFLICT(guild_id,rank) DO UPDATE SET role_id=excluded.role_id,updated_by=excluded.updated_by',(guild,rank,rid,actor))
+    else:c.execute('DELETE FROM discord_rank_bindings WHERE guild_id=? AND rank=?',(guild,rank))
+
 def member(uid,access=None,fresh=False):
     if not snow(uid):raise DiscordError('Invalid Discord user ID.')
     key=(config()['GUILD_ID'],uid)
@@ -99,8 +122,8 @@ def member(uid,access=None,fresh=False):
         if len(CACHE)>5000:CACHE.clear()
         CACHE[key]=(time.monotonic()+20,m)
     return m
-def rank_for(m,levels):
-    roles=mapping(levels)
+def rank_for(m,levels,c=None):
+    roles=mapping(levels,c=c)
     ranks=[roles[r] for r in m.get('roles',[]) if r in roles]
     order=list(levels)
     if not ranks:raise DiscordError('No approved MDPD rank role is assigned.')
@@ -115,6 +138,7 @@ def migrate(c):
     c.execute('CREATE TABLE IF NOT EXISTS discord_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),discord_id TEXT NOT NULL UNIQUE,linked_at TEXT NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_oauth_states(state TEXT PRIMARY KEY,expires INTEGER NOT NULL,local_user INTEGER,local_session TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_sessions(token TEXT PRIMARY KEY,discord_id TEXT NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS discord_rank_bindings(guild_id TEXT NOT NULL,rank TEXT NOT NULL,role_id TEXT NOT NULL,updated_by TEXT NOT NULL,PRIMARY KEY(guild_id,rank),UNIQUE(guild_id,role_id))')
 def flow_name(state):
     return '__Host-mdpd_oauth_'+digest(state)[:24]
 def cookie(h,v,maxage,state=None):
@@ -173,9 +197,12 @@ def callback(h,c,levels,one,audit,now,hashpw):
         stage='membership'
         m=member(uid,access=access,fresh=True)
         stage='rank'
-        rank=rank_for(m,levels)
+        rank=rank_for(m,levels,c)
         stage='account'
         c.execute('BEGIN IMMEDIATE')
+        if row['local_user'] is None:
+            local=one(c,'SELECT u.* FROM users u JOIN discord_links l ON l.user_id=u.id WHERE l.discord_id=? AND u.active=1 AND u.deleted=0',(uid,))
+            if local is None and one(c,'SELECT user_id FROM discord_links WHERE discord_id=?',(uid,)):raise DiscordError('Linked account inactive.')
         if local is None:
             name=str(me.get('username') or uid)[:100]
             display=str(me.get('global_name') or name)[:100]
@@ -211,7 +238,7 @@ def verify_session(c,u,s,levels,one):
     link=one(c,'SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],))
     if not link or link['discord_id']!=d['discord_id']:return None,None
     try:
-        m=member(d['discord_id']);rank=rank_for(m,levels)
+        m=member(d['discord_id']);rank=rank_for(m,levels,c)
         s['discord_rank']=rank;s['discord_role_ids']=m['roles']
         return cap_user(u,rank,levels),s
     except DiscordError:return None,None
@@ -219,6 +246,7 @@ def state(c,u,s,levels,one,rows):
     link=one(c,'SELECT discord_id,linked_at FROM discord_links WHERE user_id=?',(u['id'],))
     out={'configured':ready(),'linked':link,'session_rank':s.get('discord_rank'),'role_ids':s.get('discord_role_ids',[])}
     if u['level']>=5 and levels.get(u['rank'],-1)>=5:
+        out['bindings']=bindings(c)
         out['links']=rows(c,'SELECT user_id,discord_id,linked_at FROM discord_links')
         cfg=config();out['bot_invite']='https://discord.com/oauth2/authorize?'+urlencode({'client_id':cfg['CLIENT_ID'],'scope':'bot','permissions':'1','guild_id':cfg['GUILD_ID'],'disable_guild_select':'true'}) if snow(cfg['CLIENT_ID']) and snow(cfg['GUILD_ID']) else ''
     return out
@@ -227,9 +255,12 @@ def mutate(a,c,u,d,levels,require,one,integer,target,can_manage,audit,now):
     require(command(u,levels),'Captain+ only.',403)
     try:
         if a=='discord-roles':
-            rs=role_catalog(fresh=bool(d.get('refresh')));g=bot(guild_path());mp=mapping(levels,rs)
+            rs=role_catalog(fresh=bool(d.get('refresh')));g=bot(guild_path());mp=mapping(levels,rs,c)
             require(isinstance(rs,list),'Discord role list unavailable.',502)
-            return {'guild':g.get('name','Discord server'),'roles':[{'id':r['id'],'name':r['name'],'position':r['position'],'managed':r.get('managed',False),'rank':mp.get(r['id']),'level':levels.get(mp.get(r['id'])),'mapping_source':('Manual ID' if r['id'] in manual_mapping(levels) else 'Auto-detected') if r['id'] in mp else 'Unmapped'} for r in sorted(rs,key=lambda r:r['position'],reverse=True)]}
+            return {'guild':g.get('name','Discord server'),'roles':[{'id':r['id'],'name':r['name'],'position':r['position'],'managed':r.get('managed',False),'rank':mp.get(r['id']),'level':levels.get(mp.get(r['id'])),'permissions':str(r.get('permissions','0')),'mapping_source':('Saved binding' if r['id'] in bindings(c).values() else 'Manual ID' if r['id'] in manual_mapping(levels) else 'Auto-detected') if r['id'] in mp else 'Unmapped'} for r in sorted(rs,key=lambda r:r['position'],reverse=True)]}
+        if a=='discord-role-binding':
+            require(u['rank']=='Chief' and u['level']==7,'Chief only: role bindings control access.',403)
+            save_binding(c,d.get('rank'),d.get('role_id',''),levels,str(u['id']));audit(c,u,'Discord role binding changed',str(d.get('rank')));return {'ok':True}
         if a in ('discord-bind','discord-unbind'):
             t=target(c,integer(d,'target_id'));require(t['id']!=u['id'] and can_manage(u,t),'Account outside your command authority.',403)
             if a=='discord-bind':
