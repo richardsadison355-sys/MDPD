@@ -28,6 +28,14 @@ p=Path('app.py');s=p.read_text()
 s=rep(s,"        if 'must_complete_profile' not in",'''        if 'onboarding_download' not in {row['name'] for row in c.execute('PRAGMA table_info(users)')}:
             c.execute('ALTER TABLE users ADD COLUMN onboarding_download INTEGER NOT NULL DEFAULT 0')
         if 'must_complete_profile' not in''')
+s=rep(s,"        for d in DIVISIONS:",'''        if not one(c,"SELECT value FROM settings WHERE key='onboarding_seed_eligibility_v2'"):
+            # Existing seeded accounts require positive evidence of no successful login.
+            # Preserve all restrictions when historic audit evidence is incomplete.
+            audit_columns={row['name'] for row in c.execute('PRAGMA table_info(audit)')}
+            if {'actor_id','action'}.issubset(audit_columns):
+                c.execute("""UPDATE users SET onboarding_download=1 WHERE lower(username)='j.prince' AND active=1 AND deleted=0 AND must_change=1 AND NOT EXISTS(SELECT 1 FROM audit WHERE actor_id=users.id AND lower(action)='login')""")
+            c.execute("INSERT INTO settings(key,value) VALUES('onboarding_seed_eligibility_v2','1')")
+        for d in DIVISIONS:''')
 s=rep(s,"audit(c,a,'Login','Portal session started');","c.execute('UPDATE users SET onboarding_download=0 WHERE id=?',(a['id'],)); audit(c,a,'Login','Portal session started');")
 s=rep(s,"            if a=='access-approve': c.execute",'''            c.execute('UPDATE users SET onboarding_download=? WHERE username=?',(int(p=='welcome101'),fields[0]))
             if a=='access-approve': c.execute''')
