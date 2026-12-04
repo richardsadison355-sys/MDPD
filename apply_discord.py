@@ -16,6 +16,7 @@ s=rep(s,"                u,s=self.session(c)\n","""                if method=='G
 s=rep(s,"require(u,'Account inactive.',401); require(one(c,'SELECT token FROM sessions WHERE token=?',(s['token'],)),'Session expired.',401)","require(u,'Account inactive.',401); require(one(c,'SELECT token FROM sessions WHERE token=?',(s['token'],)),'Session expired.',401); u=discord_auth.cap_user(u,s['discord_rank'],ROLE_LEVELS) if 'discord_rank' in s else u")
 s=rep(s,"        out['fto']=fto.state(c,u,ROLE_LEVELS,rows)","        out['discord']=discord_auth.state(c,u,s,ROLE_LEVELS,one,rows)\n        out['fto']=fto.state(c,u,ROLE_LEVELS,rows)")
 s=rep(s,"        if a.startswith('fto-'):","        if a.startswith('discord-'):\n            return discord_auth.mutate(a,c,u,d,ROLE_LEVELS,require,one,integer,target,can_manage,audit,now)\n        if a.startswith('fto-'):")
+s=rep(s,"threading.Thread(target=discipline_sweeper,daemon=True,name='discipline-retention').start();","threading.Thread(target=discipline_sweeper,daemon=True,name='discipline-retention').start(); threading.Thread(target=discord_auth.provision_worker,args=(db,ROLE_LEVELS,one,audit,now,hashpw),daemon=True,name='discord-account-provisioning').start();")
 p.write_text(s)
 p=Path('static/app.js');s=p.read_text()
 s=rep(s,'<button class="primary" type="submit">Sign in to portal</button></form>','<button class="primary" type="submit">Sign in to portal</button></form>${discordLogin()}')
@@ -24,7 +25,7 @@ s=rep(s,"case 'My Profile':return","case 'Discord Integration':return discordInt
 s=rep(s,"case 'public-login':","case 'discord-load-roles':await discordLoadRoles();return;\ncase 'public-login':")
 s=rep(s,'<main class="main">${view()}</main>','<main class="main">${discordNotice()}${view()}</main>')
 p.write_text(s+'\n'+Path('discord_ui.js').read_text())
-p=Path('static/index.html');s=p.read_text();p.write_text(rep(s,'/app.js?v=fto-1','/app.js?v=discord-avatar-6'))
+p=Path('static/index.html');s=p.read_text();p.write_text(rep(s,'/app.js?v=fto-1','/app.js?v=discord-provisioning-7'))
 p=Path('static/style.css');p.write_text(p.read_text()+'\n.discord-login{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.discord-button{display:inline-block;background:#5865f2;color:white!important;font-weight:700;text-decoration:none;border-radius:8px;padding:12px 16px;margin:8px 0;min-height:44px}.discord-login .discord-button{display:block;text-align:center}#discord-role-results{margin-top:16px}\n')
 
 p=Path('static/style.css');p.write_text(p.read_text()+'\n.discord-avatar{width:46px;height:46px;object-fit:cover;border-radius:50%;border:2px solid #d4af52;background:#e4ece5;flex-shrink:0}.discord-avatar-slot{display:flex!important;align-items:center;gap:10px}.discord-header-avatar{display:inline-flex;align-items:center;flex-shrink:0}.discord-profile-heading{display:flex;align-items:center;gap:14px;margin-bottom:12px}.discord-profile-heading .discord-avatar{width:76px;height:76px}.discord-profile-heading h3,.discord-profile-heading p{margin:0}@media(max-width:520px){.discord-avatar-slot{gap:6px}.discord-avatar-slot .discord-avatar{width:34px;height:34px}}\n')

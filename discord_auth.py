@@ -234,14 +234,80 @@ def callback(h,c,levels,one,audit,now,hashpw):
         c.rollback();return error(h,stage,state)
     except Exception:
         c.rollback();return error(h,'account',state)
+def provision_member(c,m,role_map,levels,one,audit,now,hashpw):
+    user=m.get('user',{});uid=user.get('id')
+    if not snow(uid) or user.get('bot') or user.get('system') or m.get('pending'):return 'skipped'
+    if not isinstance(m.get('roles'),list):raise DiscordError('Invalid membership data.')
+    order=list(levels)
+    ranks=[role_map[r] for r in m['roles'] if r in role_map]
+    if not ranks:return 'unranked'
+    rank=max(ranks,key=lambda r:(levels[r],order.index(r)))
+    name=str(user.get('username') or uid)[:100]
+    display=str(m.get('nick') or user.get('global_name') or name)[:100]
+    local=one(c,'SELECT u.* FROM users u JOIN discord_links l ON l.user_id=u.id WHERE l.discord_id=?',(uid,))
+    if local:
+        if not local['active'] or local['deleted']:return 'inactive'
+        if local['rank'] not in levels:return 'conflict'
+        if local['rank']==rank and local['level']==levels[rank]:return 'unchanged'
+        promotion=order.index(rank)>order.index(local['rank']) or levels[rank]>local['level']
+        if promotion and one(c,"SELECT id FROM discipline WHERE user_id=? AND kind='Strike' AND expires>? LIMIT 1",(local['id'],int(time.time()))):return 'strike_blocked'
+        c.execute('UPDATE users SET rank=?,level=? WHERE id=?',(rank,levels[rank],local['id']))
+        audit(c,local,'Discord rank synchronized',local['rank']+' → '+rank)
+        return 'updated'
+    # Names are not verified identity claims; do not attach an existing account by name.
+    if one(c,'SELECT id FROM users WHERE username=? COLLATE NOCASE OR username=? COLLATE NOCASE OR discord=? COLLATE NOCASE OR discord=? COLLATE NOCASE OR callsign=?',('discord-'+uid,name,name,uid,'D-'+uid)):return 'conflict'
+    i=c.execute('INSERT INTO users(username,password,discord,fivem,rank,callsign,level,must_change,created,display_name,must_complete_profile) VALUES(?,?,?,?,?,?,?,?,?,?,?)',('discord-'+uid,hashpw(secrets.token_urlsafe(48)),name,display,rank,'D-'+uid,levels[rank],0,now(),display,1)).lastrowid
+    c.execute('INSERT INTO discord_links VALUES(?,?,?)',(i,uid,now()))
+    audit(c,one(c,'SELECT * FROM users WHERE id=?',(i,)),'Discord account auto-provisioned','Verified Discord ID '+uid+' / '+rank)
+    return 'created'
+SYNC_STATUS={'status':'Waiting for first sync'}
+def provision_sweep(db,levels,one,audit,now,hashpw):
+    if not ready():raise DiscordError('Discord configuration incomplete.')
+    catalog=role_catalog(fresh=True)
+    with db() as c:mp=mapping(levels,catalog,c)
+    if not mp:raise DiscordError('No approved role bindings.')
+    # Read the actual server membership from Discord; never accept user-submitted roles.
+    counts={k:0 for k in ('created','updated','unchanged','inactive','conflict','strike_blocked','unranked','skipped')}
+    after='0'
+    for _ in range(100):
+        members=bot(guild_path()+'/members?'+urlencode({'limit':1000,'after':after}))
+        if not isinstance(members,list) or len(members)>1000:raise DiscordError('Invalid server member list.')
+        for m in members:
+            if not isinstance(m,dict) or not snow(m.get('user',{}).get('id')):raise DiscordError('Invalid server member record.')
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            # Re-read role bindings under the transaction in case command changed them.
+            mp=mapping(levels,catalog,c)
+            for m in members:
+                result=provision_member(c,m,mp,levels,one,audit,now,hashpw);counts[result]+=1
+            c.commit()
+        if len(members)<1000:break
+        last=str(max(int(m['user']['id']) for m in members))
+        if int(last)<=int(after):raise DiscordError('Member pagination failed.')
+        after=last
+    else:raise DiscordError('Member scan limit reached.')
+    return counts
+def provision_worker(db,levels,one,audit,now,hashpw):
+    global SYNC_STATUS
+    while True:
+        try:
+            counts=provision_sweep(db,levels,one,audit,now,hashpw)
+            SYNC_STATUS={'status':'Completed','checked_at':now(),**counts}
+            print('[MDPD] Discord provisioning: '+json.dumps(counts),flush=True)
+        except Exception as exc:
+            SYNC_STATUS={'status':'Unavailable; will retry','checked_at':now()}
+            print('[MDPD] Discord provisioning unavailable: '+type(exc).__name__,flush=True)
+        time.sleep(120)
 def verify_session(c,u,s,levels,one):
     if not u or not s:return u,s
     d=one(c,'SELECT discord_id FROM discord_sessions WHERE token=?',(s['token'],))
-    if not d:return u,s
     link=one(c,'SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],))
-    if not link or link['discord_id']!=d['discord_id']:return None,None
+    if not link:return (None,None) if d or u['username'].startswith('discord-') else (u,s)
+    if d and link['discord_id']!=d['discord_id']:return None,None
     try:
-        m=member(d['discord_id']);rank=rank_for(m,levels,c)
+        m=member(link['discord_id'])
+        if m.get('user',{}).get('bot'):return None,None
+        rank=rank_for(m,levels,c)
         s['discord_rank']=rank;s['discord_role_ids']=m['roles']
         return cap_user(u,rank,levels),s
     except DiscordError:return None,None
@@ -266,6 +332,7 @@ def state(c,u,s,levels,one,rows):
         try:out['avatar_url']=avatar_url(member(link['discord_id']))
         except DiscordError:pass
     if u['level']>=5 and levels.get(u['rank'],-1)>=5:
+        out['provisioning']=dict(SYNC_STATUS)
         out['bindings']=bindings(c)
         out['links']=rows(c,'SELECT user_id,discord_id,linked_at FROM discord_links')
         cfg=config();out['bot_invite']='https://discord.com/oauth2/authorize?'+urlencode({'client_id':cfg['CLIENT_ID'],'scope':'bot','permissions':'1','guild_id':cfg['GUILD_ID'],'disable_guild_select':'true'}) if snow(cfg['CLIENT_ID']) and snow(cfg['GUILD_ID']) else ''

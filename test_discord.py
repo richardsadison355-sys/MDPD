@@ -60,3 +60,32 @@ assert '/guilds/' in d.avatar_url({'avatar':'b'*32,'user':{'id':'123456789012345
 assert '/embed/avatars/' in d.avatar_url({'user':{'id':'123456789012345678','avatar':'https://evil.example/image'}})
 assert d.avatar_url({'user':{'id':'invalid'}})==''
 print('Discord avatar URL tests passed.')
+
+# Provisioning uses verified IDs and respects discipline, inactive accounts and collisions.
+p=sqlite3.connect(':memory:');p.row_factory=sqlite3.Row
+p.executescript("""CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT UNIQUE,password TEXT,discord TEXT,fivem TEXT,rank TEXT,callsign TEXT UNIQUE,level INTEGER,must_change INTEGER,created TEXT,display_name TEXT,must_complete_profile INTEGER,active INTEGER DEFAULT 1,deleted INTEGER DEFAULT 0);CREATE TABLE discipline(id INTEGER PRIMARY KEY,user_id INTEGER,kind TEXT,expires INTEGER);""")
+d.migrate(p)
+def one(db,sql,args=()):
+    r=db.execute(sql,args).fetchone();return dict(r) if r else None
+uid='123456789012345690';r1='123456789012345678';r2='123456789012345679'
+mp={r1:'Officer',r2:'Captain'}
+m={'user':{'id':uid,'username':'test-personnel'},'roles':[r1]}
+run=lambda m:d.provision_member(p,m,mp,levels,one,lambda *a:None,lambda:'now',lambda x:'hash')
+assert run(m)=='created'
+assert run(m)=='unchanged'
+u=one(p,'SELECT * FROM users')
+assert u['level']==2 and u['must_complete_profile']==1
+assert one(p,'SELECT discord_id FROM discord_links')['discord_id']==uid
+p.execute('INSERT INTO discipline VALUES(1,?,\'Strike\',?)',(u['id'],int(d.time.time())+600))
+m['roles']=[r2]
+assert run(m)=='strike_blocked'
+assert one(p,'SELECT * FROM users')['level']==2
+p.execute('DELETE FROM discipline')
+assert run(m)=='updated'
+assert one(p,'SELECT * FROM users')['level']==5
+p.execute('UPDATE users SET active=0')
+assert run(m)=='inactive'
+assert run({'user':{'id':'123456789012345691','username':'test-personnel'},'roles':[r1]})=='conflict'
+assert run({'user':{'id':'123456789012345692','bot':True},'roles':[r2]})=='skipped'
+assert run({'user':{'id':'123456789012345693'},'roles':[]})=='unranked'
+print('Automatic Discord provisioning tests passed.')
