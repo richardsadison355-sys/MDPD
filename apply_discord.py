@@ -10,13 +10,17 @@ s=rep(s,"    def log_message(self,fmt,*args): print('[MDPD]',self.address_string
 s=rep(s,"                u,s=self.session(c)\n","""                if method=='GET' and path=='/api/discord/callback':
                     return discord_auth.callback(self,c,ROLE_LEVELS,one,audit,now,hashpw)
                 u,s=self.session(c)
+                if method=='GET' and path=='/api/profile-avatar':
+                    require(u and s,'Sign in required.',401)
+                    return discord_auth.serve_avatar(self,c,u,one)
                 if method=='GET' and path in ('/api/discord/start','/api/discord/link'):
                     return discord_auth.start(self,c,u,s,path.endswith('/link'),ROLE_LEVELS)
 """)
 s=rep(s,"require(u,'Account inactive.',401); require(one(c,'SELECT token FROM sessions WHERE token=?',(s['token'],)),'Session expired.',401)","require(u,'Account inactive.',401); require(one(c,'SELECT token FROM sessions WHERE token=?',(s['token'],)),'Session expired.',401); u=discord_auth.cap_user(u,s['discord_rank'],ROLE_LEVELS) if 'discord_rank' in s else u")
 s=rep(s,"        out['fto']=fto.state(c,u,ROLE_LEVELS,rows)","        out['discord']=discord_auth.state(c,u,s,ROLE_LEVELS,one,rows)\n        out['fto']=fto.state(c,u,ROLE_LEVELS,rows)")
-s=rep(s,"        if a.startswith('fto-'):","        if a.startswith('discord-'):\n            return discord_auth.mutate(a,c,u,d,ROLE_LEVELS,require,one,integer,target,can_manage,audit,now)\n        if a.startswith('fto-'):")
+s=rep(s,"        if a.startswith('fto-'):","        if a=='profile-avatar':\\n            return discord_auth.update_avatar(c,u,d,require,audit)\\n        if a.startswith('discord-'):\n            return discord_auth.mutate(a,c,u,d,ROLE_LEVELS,require,one,integer,target,can_manage,audit,now)\n        if a.startswith('fto-'):")
 s=rep(s,"threading.Thread(target=discipline_sweeper,daemon=True,name='discipline-retention').start();","threading.Thread(target=discipline_sweeper,daemon=True,name='discipline-retention').start(); threading.Thread(target=discord_auth.provision_worker,args=(db,ROLE_LEVELS,one,audit,now,hashpw),daemon=True,name='discord-account-provisioning').start();")
+s=rep(s,"2800000 if path=='/api/roster-upload' else 100000","2800000 if path=='/api/roster-upload' else 1500000 if path=='/api/profile-avatar' else 100000")
 p.write_text(s)
 p=Path('static/app.js');s=p.read_text()
 s=rep(s,'<button class="primary" type="submit">Sign in to portal</button></form>','<button class="primary" type="submit">Sign in to portal</button></form>${discordLogin()}')
@@ -24,8 +28,12 @@ s=rep(s,"['Administration','Disciplinary Management',","['Administration','Disco
 s=rep(s,"case 'My Profile':return","case 'Discord Integration':return discordIntegration();\ncase 'My Profile':return discordProfile()+")
 s=rep(s,"case 'public-login':","case 'discord-load-roles':await discordLoadRoles();return;\ncase 'public-login':")
 s=rep(s,'<main class="main">${view()}</main>','<main class="main">${discordNotice()}${view()}</main>')
+s=rep(s,"case 'profile-name':modal(","""case 'profile-avatar-upload':modal('Update profile picture','profile-avatar','<input type="hidden" name="mode" value="upload"><label>Choose a picture<input name="picture" type="file" accept="image/png,image/jpeg,image/webp,image/gif" required></label>','','Save picture','Images are cropped to a square. Maximum original file size: 8 MB.');return;
+case 'profile-avatar-reset':modal('Restore Discord profile picture','profile-avatar','<input type="hidden" name="mode" value="discord"><p>Remove your custom image and use your linked Discord avatar again.</p>','','Restore picture');return;
+case 'profile-name':modal(""")
+s=rep(s,"try{if(f.dataset.endpoint==='roster-upload')","try{if(f.dataset.endpoint==='profile-avatar'&&d.mode==='upload'){d.picture=await prepareProfileAvatar(d.picture);}if(f.dataset.endpoint==='roster-upload')")
 p.write_text(s+'\n'+Path('discord_ui.js').read_text())
-p=Path('static/index.html');s=p.read_text();p.write_text(rep(s,'/app.js?v=fto-1','/app.js?v=discord-profile-avatar-9'))
+p=Path('static/index.html');s=p.read_text();p.write_text(rep(s,'/app.js?v=fto-1','/app.js?v=profile-nav-10'))
 p=Path('static/style.css');p.write_text(p.read_text()+'\n.discord-login{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.discord-button{display:inline-block;background:#5865f2;color:white!important;font-weight:700;text-decoration:none;border-radius:8px;padding:12px 16px;margin:8px 0;min-height:44px}.discord-login .discord-button{display:block;text-align:center}#discord-role-results{margin-top:16px}\n')
 
 p=Path('static/style.css');p.write_text(p.read_text()+'\n.discord-avatar{width:46px;height:46px;object-fit:cover;border-radius:50%;border:2px solid #d4af52;background:#e4ece5;flex-shrink:0}.discord-avatar-slot{display:flex!important;align-items:center;gap:10px}.discord-header-avatar{display:inline-flex;align-items:center;flex-shrink:0}.discord-profile-heading{display:flex;align-items:center;gap:14px;margin-bottom:12px}.discord-profile-heading .discord-avatar{width:76px;height:76px}.discord-profile-heading h3,.discord-profile-heading p{margin:0}@media(max-width:520px){.discord-avatar-slot{gap:6px}.discord-avatar-slot .discord-avatar{width:34px;height:34px}}\n')
@@ -33,3 +41,7 @@ p=Path('static/index.html');s=p.read_text();p.write_text(s.replace('/style.css?v
 
 p=Path('static/style.css');p.write_text(p.read_text()+'\n.discord-avatar-fallback{display:inline-flex;align-items:center;justify-content:center;background:#123c2a;color:#f3e6bf;font-weight:700}\n')
 p=Path('static/index.html');p.write_text(p.read_text().replace('/style.css?v=mdpd-green-gold-avatar-2','/style.css?v=mdpd-green-gold-avatar-3'))
+
+p=Path('static/style.css');p.write_text(p.read_text()+'''\n/* Modern accessible personnel navigation */
+.sidebar{padding:18px 14px;gap:8px;scrollbar-width:thin;scrollbar-color:#6b8b75 transparent}.sidebar .brand{padding-bottom:18px;margin-bottom:8px}.sidebar .navbtn{display:flex;align-items:center;gap:10px;text-align:left;min-height:44px;margin:3px 0;padding:10px 12px;border-radius:10px;transition:background .15s,border-color .15s}.sidebar .navbtn[hidden]{display:none!important}.nav-icon{width:20px;text-align:center;color:#e6c878;font-size:17px;flex:none}.nav-search{margin:0 0 12px}.nav-search input{width:100%;border-radius:9px;background:#ffffff12;border-color:#ffffff35;color:white;padding:10px 12px}.nav-search input::placeholder{color:#c7d8ca}.navlabel{font-size:10px;letter-spacing:1px;margin:12px 0 5px}.topbar{position:sticky;top:0;z-index:5;gap:16px;padding:14px 22px;box-shadow:0 3px 16px #123c2a12}.nav-breadcrumb{font-size:12px;font-weight:650;color:#536a5a}.discord-header-avatar[role=button]{cursor:pointer;border-radius:50%}.discord-header-avatar[role=button]:focus-visible{outline:2px solid #23573d;outline-offset:3px}.discord-profile-heading{padding:8px 0}.discord-profile-heading .discord-avatar{width:96px;height:96px}.phone-tabs button{border-radius:10px;transition:background .15s}.phone-tabs button[aria-current=page]{box-shadow:none}.sidebar .navbtn.active{box-shadow:inset 3px 0 0 #d4af52;background:#2e6648}.card{border-radius:14px}@media(max-width:850px){.nav-breadcrumb{display:none}.sidebar.open{width:min(340px,90vw);padding:16px}.topbar{padding:12px}.phone-tabs{gap:4px}.discord-profile-heading .discord-avatar{width:76px;height:76px}}\n''')
+p=Path('static/index.html');p.write_text(p.read_text().replace('/style.css?v=mdpd-green-gold-avatar-3','/style.css?v=modern-nav-4'))

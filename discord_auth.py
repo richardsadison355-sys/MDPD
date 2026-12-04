@@ -1,5 +1,6 @@
 """Discord OAuth2 integration. No Discord credentials or OAuth tokens are persisted."""
-import os,json,secrets,time,hashlib,hmac,re
+import os,json,secrets,time,hashlib,hmac,re,base64,io
+from PIL import Image,ImageOps
 from urllib.parse import urlencode,parse_qs,urlparse
 from urllib.request import Request,urlopen
 from urllib.error import HTTPError,URLError
@@ -141,6 +142,7 @@ def cap_user(u,rank,levels):
     v['level']=min(u['level'],levels[v['rank']],levels[rank])
     return v
 def migrate(c):
+    c.execute('CREATE TABLE IF NOT EXISTS profile_avatars(user_id INTEGER PRIMARY KEY REFERENCES users(id),image BLOB NOT NULL,version TEXT NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),discord_id TEXT NOT NULL UNIQUE,linked_at TEXT NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_oauth_states(state TEXT PRIMARY KEY,expires INTEGER NOT NULL,local_user INTEGER,local_session TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_sessions(token TEXT PRIMARY KEY,discord_id TEXT NOT NULL)')
@@ -328,11 +330,58 @@ def avatar_url(m):
     discriminator=user.get('discriminator','0')
     index=int(discriminator)%5 if isinstance(discriminator,str) and discriminator.isdigit() and discriminator!='0' else (int(uid)>>22)%6
     return 'https://cdn.discordapp.com/embed/avatars/'+str(index)+'.png'
+def clean_avatar(encoded):
+    if not isinstance(encoded,str) or len(encoded)>1400000:raise ValueError('Choose an image under 1 MB after resizing.')
+    raw=base64.b64decode(encoded,validate=True)
+    if not raw or len(raw)>1000000:raise ValueError('Invalid image size.')
+    return normalize_avatar(raw)
+def normalize_avatar(raw):
+    with Image.open(io.BytesIO(raw)) as im:
+        if im.format not in ('JPEG','PNG','WEBP','GIF') or im.width*im.height>16000000:raise ValueError('Unsupported image or dimensions.')
+        im=ImageOps.fit(ImageOps.exif_transpose(im).convert('RGB'),(256,256))
+        out=io.BytesIO();im.save(out,format='JPEG',quality=88,optimize=True)
+        return out.getvalue()
+def avatar_image(c,u,one):
+    custom=one(c,'SELECT image FROM profile_avatars WHERE user_id=?',(u['id'],))
+    if custom:return bytes(custom['image'])
+    link=one(c,'SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],))
+    if not link:return None
+    try:
+        url=avatar_url(member(link['discord_id']))
+        if not url:return None
+        with urlopen(Request(url,headers={'User-Agent':'MDPD-ACRP-Portal/1.0'}),timeout=5) as r:
+            if urlparse(r.geturl()).hostname!='cdn.discordapp.com':return None
+            raw=r.read(1000001)
+        if len(raw)>1000000:return None
+        return normalize_avatar(raw)
+    except (DiscordError,OSError,ValueError,Image.DecompressionBombError):return None
+def serve_avatar(h,c,u,one):
+    raw=avatar_image(c,u,one)
+    if not raw:
+        h.send_response(404);h.send_header('Content-Length','0');h.end_headers();return
+    h.send_response(200);h.send_header('Content-Type','image/jpeg');h.send_header('Content-Length',str(len(raw)));h.send_header('Cache-Control','private, max-age=60');h.send_header('X-Content-Type-Options','nosniff');h.end_headers();h.wfile.write(raw)
+def update_avatar(c,u,d,require,audit):
+    mode=d.get('mode')
+    require(mode in ('upload','discord'),'Invalid profile picture action.',400)
+    if mode=='discord':
+        c.execute('DELETE FROM profile_avatars WHERE user_id=?',(u['id'],))
+    else:
+        try:raw=clean_avatar(d.get('picture'))
+        except (ValueError,OSError,Image.DecompressionBombError):require(False,'Select a valid PNG, JPEG, WebP or GIF image.',400);return
+        version=hashlib.sha256(raw).hexdigest()[:20]
+        c.execute('INSERT INTO profile_avatars VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET image=excluded.image,version=excluded.version',(u['id'],raw,version))
+    audit(c,u,'Profile picture updated','Custom picture' if mode=='upload' else 'Discord/default picture')
+    return {'ok':True}
 def state(c,u,s,levels,one,rows):
     link=one(c,'SELECT discord_id,linked_at FROM discord_links WHERE user_id=?',(u['id'],))
     out={'configured':ready(),'linked':link,'session_rank':s.get('discord_rank'),'role_ids':s.get('discord_role_ids',[]),'avatar_url':''}
-    if link:
-        try:out['avatar_url']=avatar_url(member(link['discord_id']))
+    custom=one(c,'SELECT version FROM profile_avatars WHERE user_id=?',(u['id'],))
+    out['avatar_source']='custom' if custom else 'discord' if link else 'default'
+    if custom:out['avatar_url']='/api/profile-avatar?v='+custom['version']
+    elif link:
+        try:
+            url=avatar_url(member(link['discord_id']))
+            if url:out['avatar_url']='/api/profile-avatar?v='+digest(url)[:20]
         except DiscordError:pass
     if u['level']>=5 and levels.get(u['rank'],-1)>=5:
         out['provisioning']=dict(SYNC_STATUS)

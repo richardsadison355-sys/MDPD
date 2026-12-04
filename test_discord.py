@@ -96,3 +96,13 @@ full_levels={r:i for i,(_,_,r) in enumerate(actual)}
 rs=[{'id':rid,'name':'★》'+name+'《★','managed':False} for rid,name,rank in actual]
 assert d.discover_mapping(rs,full_levels,{},'1577067731960991847')=={rid:rank for rid,name,rank in actual}
 print('Verified decorated ACRP rank names mapping tests passed.')
+
+from PIL import Image
+import io,base64
+buf=io.BytesIO();Image.new('RGB',(320,180),'green').save(buf,format='PNG')
+raw=d.clean_avatar(base64.b64encode(buf.getvalue()).decode())
+assert Image.open(io.BytesIO(raw)).size==(256,256)
+try:d.clean_avatar('not an image')
+except (ValueError,OSError):pass
+else:raise AssertionError('Invalid avatar accepted')
+print('Profile avatar validation tests passed.')
