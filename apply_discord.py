@@ -19,7 +19,7 @@ s=rep(s,"        if a.startswith('fto-'):","        if a.startswith('discord-'):
 p.write_text(s)
 p=Path('static/app.js');s=p.read_text()
 s=rep(s,'<button class="primary" type="submit">Sign in to portal</button></form>','<button class="primary" type="submit">Sign in to portal</button></form>${discordLogin()}')
-s=rep(s,"['Administration','Disciplinary Management','Access Requests',","['Administration','Discord Integration','Disciplinary Management','Access Requests',")
+s=rep(s,"['Administration','Disciplinary Management',","['Administration','Discord Integration','Disciplinary Management',")
 s=rep(s,"case 'My Profile':return","case 'Discord Integration':return discordIntegration();\ncase 'My Profile':return discordProfile()+")
 s=rep(s,"case 'public-login':","case 'discord-load-roles':await discordLoadRoles();return;\ncase 'public-login':")
 s=rep(s,'<main class="main">${view()}</main>','<main class="main">${discordNotice()}${view()}</main>')
