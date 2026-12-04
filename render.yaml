@@ -3,7 +3,7 @@ services:
     name: mdpd-acrp-dev
     runtime: python
     plan: free
-    buildCommand: python -m zipfile -e MDPD_ACRP_GitHub_Ready.zip . && python -m py_compile app.py
+    buildCommand: python -m zipfile -e MDPD_ACRP_Gray_Display_Name_Update.zip . && python -m py_compile app.py
     startCommand: python app.py
     healthCheckPath: /api/public
     envVars:
