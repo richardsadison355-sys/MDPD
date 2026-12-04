@@ -93,3 +93,15 @@ p=Path('static/style.css');p.write_text(p.read_text()+'''
 .profile-cover-card{overflow:hidden}.profile-banner{height:clamp(130px,23vw,240px);background:#17452f;border-radius:9px;overflow:hidden}.profile-banner img{display:block;width:100%;height:100%;object-fit:cover}.profile-banner-meta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);padding:12px 0}.profile-banner-meta a{font-weight:600}
 ''')
 p=Path('static/index.html');p.write_text(p.read_text().replace('/style.css?v=header-account-7','/style.css?v=discord-banner-8'))
+
+# Presentation-only rank labels. Never replace canonical rank values in API payloads or form values.
+p=Path('static/app.js');s=p.read_text()
+import re
+# Explicit rank fields used by the existing templates.
+s=re.sub(r'\b(esc|tag)\(((?:[A-Za-z_$][\w$]*\.)+(?:rank|author_rank|member_rank|session_rank|proposed_rank|current_rank|old_rank|new_rank|target_rank))\)',r'\1(mdpdRankLabel(\2))',s)
+# Concatenated personnel display labels in selection menus.
+s=re.sub(r"(\+\s*['\"] (?:·|/|—) ['\"]\s*\+\s*)((?:[A-Za-z_$][\w$]*\.)+rank)\b",r'\1mdpdRankLabel(\2)',s)
+p.write_text(s)
+p=Path('static/index.html');p.write_text(p.read_text().replace('/app.js?v=discord-banner-exception-15','/app.js?v=discord-rank-labels-16'))
+p=Path('static/style.css');p.write_text(p.read_text()+'\n.topbar .tag,.sidebar .tag{white-space:normal;overflow-wrap:anywhere}.discord-avatar-slot{min-width:0;flex-wrap:wrap}\n')
+p=Path('static/index.html');p.write_text(p.read_text().replace('/style.css?v=discord-banner-8','/style.css?v=discord-rank-labels-9'))

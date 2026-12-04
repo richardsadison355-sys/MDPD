@@ -88,3 +88,32 @@ function modernNavigation(){
   if(page==='My Profile')wrapper.setAttribute('aria-current','page');else wrapper.removeAttribute('aria-current');
  }
 }
+
+function mdpdRankLabel(rank){
+ const names={Cadet:'MDPD Police Cadet',Probie:'MDPD Police Probie',Officer:'MDPD Police Officer','Senior Police Officer':'MDPD Senior Officer','Police Corporal':'MDPD Police Corporal',Sergeant:'MDPD Police Sergeant',LT:'MDPD Police Lieutenant',Captain:'MDPD Police Captain','Police Commander':'MDPD Police Commander','Deputy Chief':'Deputy Chief of Police','Assistant Chief of Police':'Assistant Chief of Police',Chief:'Chief of Police'};
+ return Object.prototype.hasOwnProperty.call(names,rank)?'★》'+names[rank]+'《★':rank;
+}
+function mdpdLabelRankOptions(root){
+ if(!root||!root.querySelectorAll)return;
+ for(const select of root.querySelectorAll('select')){
+  const opts=[...select.options];
+  const ranks=opts.filter(o=>mdpdRankLabel(o.value)!==o.value);
+  if(!ranks.length)continue;
+  const rankField=/rank|promotion|proposed/i.test(select.name+' '+select.id);
+  if(!rankField&&!(ranks.length>=2&&opts.every(o=>!o.value||mdpdRankLabel(o.value)!==o.value)))continue;
+  for(const opt of ranks){
+   // Preserve the exact submitted value, including options originally without a value attribute.
+   const canonical=opt.value;
+   if(opt.textContent.trim()===canonical){opt.value=canonical;opt.textContent=mdpdRankLabel(canonical)}
+  }
+ }
+}
+const rankObserver=new MutationObserver(records=>{
+ for(const rec of records)for(const node of rec.addedNodes){
+  if(node.nodeType!==1)continue;
+  if(node.matches('option')&&node.parentElement?.matches('select'))mdpdLabelRankOptions(node.parentElement.parentElement);
+  else mdpdLabelRankOptions(node);
+ }
+});
+rankObserver.observe(document.body,{childList:true,subtree:true});
+mdpdLabelRankOptions(document.body);
