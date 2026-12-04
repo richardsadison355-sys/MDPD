@@ -48,3 +48,9 @@ else:raise AssertionError('Duplicate binding accepted')
 d.save_binding(c,'Officer','',levels,'test')
 assert not d.bindings(c)
 print('Shared role binding tests passed.')
+
+assert d.discover_mapping([{'id':'123456789012345685','name':'MDPD | Captain','managed':False},{'id':'123456789012345679','name':'Captain','managed':False}],levels,{},'123456789012345684')=={'123456789012345679':'Captain'}
+try:d.save_binding(c,'Chief','123456789012345685',levels,'test')
+except d.DiscordError:pass
+else:raise AssertionError('Generated rank must not be bound')
+print('Existing server rank preference tests passed.')

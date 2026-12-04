@@ -62,6 +62,8 @@ def role_catalog(fresh=False):
 def role_name(name):
     value=' '.join(name.casefold().split())
     return value[7:].strip() if value.startswith('mdpd | ') else value
+def generated_rank_role(r,levels):
+    return r.get('name','') in {'MDPD | '+rank for rank in levels}
 def discover_mapping(rs,levels,explicit,guild_id):
     # Exact department rank names and a small set of known aliases only.
     # Duplicate or ambiguous names cannot auto-map; managed roles never map.
@@ -72,7 +74,7 @@ def discover_mapping(rs,levels,explicit,guild_id):
     eligible={}
     for r in rs:
         rid=r['id']
-        if rid==guild_id or r.get('managed') or role_name(r['name'])=='@everyone':continue
+        if rid==guild_id or r.get('managed') or role_name(r['name'])=='@everyone' or generated_rank_role(r,levels):continue
         eligible[rid]=r
         rank=aliases.get(role_name(r['name']))
         if rank:candidates.setdefault(rank,[]).append(rid)
@@ -88,8 +90,9 @@ def mapping(levels,rs=None,c=None):
     bound=bindings(c)
     result=discover_mapping(rs,levels,manual_mapping(levels),config()['GUILD_ID'])
     # A saved binding replaces automatic and environment mappings for that rank.
+    eligible={r['id'] for r in rs if not r.get('managed') and r['id']!=config()['GUILD_ID'] and r['name']!='@everyone' and not generated_rank_role(r,levels)}
+    bound={rank:rid for rank,rid in bound.items() if rid in eligible}
     result={rid:rank for rid,rank in result.items() if rank not in bound and rid not in bound.values()}
-    eligible={r['id'] for r in rs if not r.get('managed') and r['id']!=config()['GUILD_ID'] and r['name']!='@everyone'}
     result.update({rid:rank for rank,rid in bound.items() if rid in eligible and rank in levels})
     return result
 def save_binding(c,rank,rid,levels,actor):
@@ -99,7 +102,7 @@ def save_binding(c,rank,rid,levels,actor):
     if rid:
         if not snow(rid):raise DiscordError('Invalid Discord role ID.')
         rs=role_catalog(fresh=True)
-        if not any(r['id']==rid and rid!=guild and not r.get('managed') and r['name']!='@everyone' for r in rs):raise DiscordError('Role unavailable or managed.')
+        if not any(r['id']==rid and rid!=guild and not r.get('managed') and r['name']!='@everyone' and not generated_rank_role(r,levels) for r in rs):raise DiscordError('Select an existing server role, not a generated MDPD rank role.')
         if c.execute('SELECT 1 FROM discord_rank_bindings WHERE guild_id=? AND role_id=? AND rank<>?',(guild,rid,rank)).fetchone():raise DiscordError('Role is already bound to another rank.')
         c.execute('INSERT INTO discord_rank_bindings(guild_id,rank,role_id,updated_by) VALUES(?,?,?,?) ON CONFLICT(guild_id,rank) DO UPDATE SET role_id=excluded.role_id,updated_by=excluded.updated_by',(guild,rank,rid,actor))
     else:c.execute('DELETE FROM discord_rank_bindings WHERE guild_id=? AND rank=?',(guild,rank))
