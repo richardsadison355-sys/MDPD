@@ -321,10 +321,10 @@ def avatar_url(m):
     guild=config()['GUILD_ID']
     guild_avatar=m.get('avatar')
     valid=lambda v:isinstance(v,str) and bool(re.fullmatch(r'(?:a_)?[0-9a-fA-F]{32}',v))
-    if snow(guild) and valid(guild_avatar):
-        return 'https://cdn.discordapp.com/guilds/'+guild+'/users/'+uid+'/avatars/'+guild_avatar+'.png?size=128'
     if valid(user.get('avatar')):
         return 'https://cdn.discordapp.com/avatars/'+uid+'/'+user['avatar']+'.png?size=128'
+    if snow(guild) and valid(guild_avatar):
+        return 'https://cdn.discordapp.com/guilds/'+guild+'/users/'+uid+'/avatars/'+guild_avatar+'.png?size=128'
     discriminator=user.get('discriminator','0')
     index=int(discriminator)%5 if isinstance(discriminator,str) and discriminator.isdigit() and discriminator!='0' else (int(uid)>>22)%6
     return 'https://cdn.discordapp.com/embed/avatars/'+str(index)+'.png'

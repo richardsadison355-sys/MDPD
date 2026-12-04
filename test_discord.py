@@ -56,7 +56,8 @@ else:raise AssertionError('Generated rank must not be bound')
 print('Existing server rank preference tests passed.')
 
 assert d.avatar_url({'user':{'id':'123456789012345678','avatar':'a'*32}})=='https://cdn.discordapp.com/avatars/123456789012345678/'+('a'*32)+'.png?size=128'
-assert '/guilds/' in d.avatar_url({'avatar':'b'*32,'user':{'id':'123456789012345678','avatar':'a'*32}})
+assert '/avatars/123456789012345678/' in d.avatar_url({'avatar':'b'*32,'user':{'id':'123456789012345678','avatar':'a'*32}})
+assert '/guilds/' in d.avatar_url({'avatar':'b'*32,'user':{'id':'123456789012345678'}})
 assert '/embed/avatars/' in d.avatar_url({'user':{'id':'123456789012345678','avatar':'https://evil.example/image'}})
 assert d.avatar_url({'user':{'id':'invalid'}})==''
 print('Discord avatar URL tests passed.')
