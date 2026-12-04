@@ -1,0 +1,6 @@
+FROM python:3.12-slim
+WORKDIR /app
+COPY MDPD_ACRP_SharePoint_SOP_Update.zip apply_mobile_release.py ./
+RUN python -m zipfile -e MDPD_ACRP_SharePoint_SOP_Update.zip . && python apply_mobile_release.py && python -m py_compile app.py
+ENV MDPD_HOST=0.0.0.0 MDPD_SECURE_COOKIE=1 MDPD_DB=/data/mdpd.sqlite3
+CMD ["python", "app.py"]
