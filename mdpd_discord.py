@@ -31,6 +31,35 @@ def handle(h,method,path,db,levels):
         if api:
             if not hmac.compare_digest(h.headers.get('Authorization','').encode(),('Bearer '+key).encode()):
                 h.reply({'error':'Unauthorized'},401);return True
+            if path==prefix+'custom-commands' and method in ('GET','POST'):
+                import discord_auth as auth
+                guild=auth.config()['GUILD_ID']
+                if not auth.snow(guild):raise ValueError()
+                with db() as c:
+                    c.execute('CREATE TABLE IF NOT EXISTS discord_custom_commands(guild_id TEXT NOT NULL,name TEXT NOT NULL,spec TEXT NOT NULL,PRIMARY KEY(guild_id,name))')
+                    if method=='POST':
+                        if h.headers.get('Content-Type','').split(';')[0]!='application/json':raise ValueError()
+                        d=json.loads(body(h));actor=d.get('actor')
+                        if d.get('guild_id')!=guild or not auth.snow(actor):h.reply({'error':'Wrong guild or administrator'},403);return True
+                        if str(auth.bot(auth.guild_path()).get('owner_id'))!=actor:h.reply({'error':'Only the Discord server owner can publish custom commands'},403);return True
+                        name=d.get('name','')
+                        reserved={'setup','mdpd-setup','mdpd-status','mdpd-sync','dashboard','mdpd-link','mdpd-rank','website','mdpd-portal','help','ban','kick','timeout','role','unrole','say','access-level'}
+                        if not isinstance(name,str) or not re.fullmatch(r'[a-z0-9_-]{1,32}',name) or name in reserved:raise ValueError()
+                        if d.get('action')=='delete':
+                            c.execute('DELETE FROM discord_custom_commands WHERE guild_id=? AND name=?',(guild,name))
+                        elif d.get('action')=='save':
+                            spec={k:d.get(k) for k in ('name','description','message','mode','color','visibility','role_id')}
+                            if not isinstance(spec['description'],str) or not 1<=len(spec['description'])<=100:raise ValueError()
+                            if not isinstance(spec['message'],str) or not 1<=len(spec['message'])<=1200:raise ValueError()
+                            if spec['mode'] not in ('text','embed') or spec['visibility'] not in ('public','private') or not isinstance(spec['color'],str) or not re.fullmatch(r'[0-9a-fA-F]{6}',spec['color']):raise ValueError()
+                            if spec['role_id'] and (not auth.snow(spec['role_id']) or not any(r['id']==spec['role_id'] and r['id']!=guild and not r.get('managed') for r in auth.role_catalog(fresh=True))):raise ValueError()
+                            if not isinstance(spec['role_id'],str):raise ValueError()
+                            c.execute('BEGIN IMMEDIATE')
+                            if c.execute('SELECT COUNT(*) FROM discord_custom_commands WHERE guild_id=?',(guild,)).fetchone()[0]>=40 and not c.execute('SELECT 1 FROM discord_custom_commands WHERE guild_id=? AND name=?',(guild,name)).fetchone():raise ValueError()
+                            c.execute('INSERT INTO discord_custom_commands VALUES(?,?,?) ON CONFLICT(guild_id,name) DO UPDATE SET spec=excluded.spec',(guild,name,json.dumps(spec)))
+                        else:raise ValueError()
+                    specs=[json.loads(r[0]) for r in c.execute('SELECT spec FROM discord_custom_commands WHERE guild_id=? ORDER BY name',(guild,))]
+                h.reply({'version':1,'guild_id':guild,'commands':specs});return True
             if path==prefix+'bindings' and method in ('GET','POST'):
                 import discord_auth as auth
                 with db() as c:
