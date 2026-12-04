@@ -375,6 +375,7 @@ def update_avatar(c,u,d,require,audit):
     audit(c,u,'Profile picture updated','Custom picture' if mode=='upload' else 'Discord/default picture')
     return {'ok':True}
 PROFILE_VERIFY_TTL=43200
+BANNER_ANIMATION_EXCEPTIONS=frozenset({'739984191122440334'})
 BANNER_CACHE={}
 def safe_banner(value):
     return value if isinstance(value,str) and re.fullmatch(r'(?:a_)?[0-9a-fA-F]{32}',value) else ''
@@ -390,7 +391,8 @@ def banner_details(c,uid,one):
     premium=meta['premium_type'] if recent else -1
     # Only full Nitro (type 2) qualifies. Do not infer paid status from boosting, badges, or a GIF hash.
     status='verified' if premium==2 else 'not_eligible' if premium in (0,1,3) else 'unverified'
-    banner=safe_banner(meta['banner']) if recent else ''
+    exception=uid in BANNER_ANIMATION_EXCEPTIONS
+    banner=safe_banner(meta['banner']) if recent or (exception and meta) else ''
     try:
         with CACHE_LOCK:cached=BANNER_CACHE.get(uid)
         if cached and cached[0]>time.monotonic():user=cached[1]
@@ -402,9 +404,9 @@ def banner_details(c,uid,one):
                 BANNER_CACHE[uid]=(time.monotonic()+60,user)
         if 'banner' in user:banner=safe_banner(user['banner'])
     except DiscordError:pass
-    animated=bool(banner.startswith('a_') and status=='verified')
+    animated=bool(banner.startswith('a_') and (status=='verified' or exception))
     url='https://cdn.discordapp.com/banners/'+uid+'/'+banner+('.gif' if animated else '.png')+'?size=1024' if banner else ''
-    return {'banner_url':'/api/profile-banner?v='+digest(url)[:20] if url else '', 'banner_animated':animated,'nitro_status':status,'cdn_url':url}
+    return {'banner_url':'/api/profile-banner?v='+digest(url)[:20] if url else '', 'banner_animated':animated,'nitro_status':status,'banner_animation_exception':exception,'cdn_url':url}
 def serve_banner(h,c,u,one):
     link=one(c,'SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],))
     raw=None;mime='image/png'

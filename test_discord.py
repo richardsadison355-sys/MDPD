@@ -124,3 +124,17 @@ try:
     assert d.safe_banner('https://evil.example')==''
 finally:d.bot=saved_bot
 print('Discord banner and Nitro eligibility tests passed.')
+
+# The explicit portal exception permits GIFs only for the named linked Discord identity.
+exception_uid='739984191122440334'
+saved_bot=d.bot
+try:
+    d.bot=lambda path,**kwargs:{'id':path.rsplit('/',1)[-1],'banner':'a_'+'d'*32}
+    result=d.banner_details(p,exception_uid,one)
+    assert result['banner_animated'] and result['banner_animation_exception']
+    assert result['nitro_status']=='unverified'
+    assert result['cdn_url'].endswith('.gif?size=1024')
+    result=d.banner_details(p,'739984191122440335',one)
+    assert not result['banner_animated'] and not result['banner_animation_exception']
+finally:d.bot=saved_bot
+print('Account-specific banner exception tests passed.')
