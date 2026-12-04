@@ -33,15 +33,15 @@ const managementNavigation=[
  ['Personnel',[['Roster','Personnel Directory'],['Attendance','Attendance'],['Activity','Activity Records'],['Leave Requests','Leave Requests'],['LOA Requests','Leave Requests'],['Promotions','Promotion Requests'],['Promotion Requests','Promotion Requests'],['Training Scores','Training Records']]],
  ['Police Operations',[['Reports','Police Reports'],['Report Review','Report Review'],['Radio SOP','Radio Procedures'],['SOP Library','Policy Library']]],
  ['Training & Development',[['Evaluation Writing','Field Training Evaluations'],['Training SOP','Training Handbook']]],
- ['Administration',[['Administration','Account Management'],['Disciplinary Management','Disciplinary Records'],['Access Requests','Access Requests'],['Discord Integration','Discord Management'],['Audit Logs','Audit Logs']]],
- ['My Account',[['My Profile','Profile Settings'],['My Files','My Personnel File']]]
+ ['Administration',[['Administration','Account Management'],['Disciplinary Management','Disciplinary Records'],['Access Requests','Access Requests'],['Discord Integration','Discord Management'],['Audit Logs','Audit Logs']]]
 ];
-const managementNames=Object.fromEntries(managementNavigation.flatMap(([,items])=>items));
+const managementNames={...Object.fromEntries(managementNavigation.flatMap(([,items])=>items)),'My Profile':'Profile Settings','My Files':'My Personnel File'};
 let managementScroll=0;
 let managementSearch='';
 function modernNavigation(){
  if(!S.user)return;
  const side=document.querySelector('.sidebar'),bar=document.querySelector('.topbar');if(!side||!bar)return;
+ for(const b of side.querySelectorAll('.navbtn[data-action="nav"][data-id]')){if(['My Profile','My Files'].includes(b.dataset.id))b.remove()}
  const buttons=[...side.querySelectorAll('.navbtn[data-action="nav"][data-id]')];
  if(buttons.length&&!side.querySelector('.management-menu')){
   const originalGroups=new Map();
@@ -77,5 +77,13 @@ function modernNavigation(){
  const mobileNames={Overview:'Dashboard',Roster:'Personnel','SOP Library':'Policies',Messages:'Inbox'};
  for(const b of document.querySelectorAll('.phone-tabs button')){const label=mobileNames[b.dataset.id]||(b.dataset.action==='mobile'?'Menu':b.textContent.trim());const count=b.dataset.id==='Messages'?b.textContent.match(/\(\d+\)/)?.[0]:null;b.textContent=label+(count?' '+count:'')}
  if(!bar.querySelector('.nav-breadcrumb')){const crumb=document.createElement('div');crumb.className='nav-breadcrumb';crumb.textContent=managementNames[page]||page;bar.prepend(crumb)}
- const wrapper=bar.querySelector('.discord-header-avatar');if(wrapper){wrapper.setAttribute('role','button');wrapper.setAttribute('tabindex','0');wrapper.setAttribute('aria-label','Open Profile Settings');wrapper.onclick=()=>{page='My Profile';render()};wrapper.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();wrapper.click()}}}
+ const wrapper=bar.querySelector('.discord-header-avatar');
+ if(wrapper){
+  const navigate=target=>{const y=window.scrollY,x=window.scrollX;if(side.clientHeight>0)managementScroll=side.scrollTop;page=target;render();requestAnimationFrame(()=>{window.scrollTo({top:y,left:x,behavior:'instant'});const nav=document.querySelector('.sidebar');if(nav&&nav.clientHeight>0)nav.scrollTop=managementScroll})};
+  wrapper.setAttribute('role','button');wrapper.setAttribute('tabindex','0');wrapper.setAttribute('aria-label','Open Profile Settings');wrapper.title='Profile Settings';wrapper.onclick=()=>navigate('My Profile');wrapper.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();wrapper.click()}};
+  let files=bar.querySelector('.header-files-button');
+  if(!files){files=document.createElement('button');files.type='button';files.className='header-files-button';files.setAttribute('aria-label','My Files');files.title='My Files';files.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';wrapper.before(files)}
+  files.onclick=()=>navigate('My Files');files.classList.toggle('active',page==='My Files');if(page==='My Files')files.setAttribute('aria-current','page');else files.removeAttribute('aria-current');
+  if(page==='My Profile')wrapper.setAttribute('aria-current','page');else wrapper.removeAttribute('aria-current');
+ }
 }
