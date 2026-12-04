@@ -47,7 +47,12 @@ def handle(h,method,path,db,levels):
                         try:auth.save_binding(c,d.get('rank'),d.get('role_id',''),levels,'discord:'+actor)
                         except auth.DiscordError as e:h.reply({'error':str(e)},400);return True
                     result=auth.bindings(c)
-                h.reply({'version':1,'guild_id':auth.config()['GUILD_ID'],'bindings':result,'role_levels':levels});return True
+                    catalog=auth.role_catalog(fresh=True)
+                    effective=auth.mapping(levels,catalog,c)
+                    # Return the exact same role-ID mapping used by website OAuth and session verification.
+                    role_bindings={rank:rid for rid,rank in effective.items()}
+                    role_details=[{'id':r['id'],'name':r['name'],'position':r.get('position',0),'rank':effective.get(r['id']),'level':levels.get(effective.get(r['id']))} for r in catalog if not r.get('managed') and r['id']!=auth.config()['GUILD_ID'] and not auth.generated_rank_role(r,levels)]
+                h.reply({'version':1,'guild_id':auth.config()['GUILD_ID'],'bindings':result,'effective_bindings':role_bindings,'roles':role_details,'role_levels':levels});return True
             if path==prefix+'roster' and method=='GET':
                 with db() as c:
                     tables(c)
