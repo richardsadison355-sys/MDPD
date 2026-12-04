@@ -20,3 +20,17 @@ c=sqlite3.connect(':memory:');c.execute('CREATE TABLE users(id INTEGER PRIMARY K
 d.migrate(c);d.migrate(c)
 assert d.REDIRECT.endswith('/api/discord/callback')
 print('Discord tests passed: role-ID mapping, no privilege escalation, fail-closed unmapped role, idempotent migration')
+
+# Distinct flow cookies survive independent simultaneous sign-in attempts.
+from urllib.parse import urlparse,parse_qs
+from http.cookies import SimpleCookie
+s1='A'*43;s2='B'*43
+assert d.flow_name(s1)!=d.flow_name(s2)
+assert d.flow_matches({'Cookie':d.flow_name(s1)+'='+s1+'; '+d.flow_name(s2)+'='+s2},s1)
+assert d.flow_matches({'Cookie':d.flow_name(s1)+'='+s1+'; '+d.flow_name(s2)+'='+s2},s2)
+assert not d.flow_matches({'Cookie':d.flow_name(s1)+'='+s2},s1)
+assert not d.flow_matches({},s1)
+assert not d.flow_matches({},'')
+assert '; Path=/; HttpOnly; Secure; SameSite=Lax;' in d.cookie(None,s1,600)
+assert d.flow_name(s1)+'=;' in d.cookie(None,'',0,s1)
+print('Discord browser state tests passed.')

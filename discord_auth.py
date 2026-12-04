@@ -115,14 +115,26 @@ def migrate(c):
     c.execute('CREATE TABLE IF NOT EXISTS discord_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),discord_id TEXT NOT NULL UNIQUE,linked_at TEXT NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_oauth_states(state TEXT PRIMARY KEY,expires INTEGER NOT NULL,local_user INTEGER,local_session TEXT)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_sessions(token TEXT PRIMARY KEY,discord_id TEXT NOT NULL)')
-def cookie(h,v,maxage):
-    return 'mdpd_discord_state='+v+'; Path=/api/discord/callback; HttpOnly; SameSite=Lax; Max-Age='+str(maxage)+('; Secure' if h.cookie('').endswith('; Secure') else '')
+def flow_name(state):
+    return '__Host-mdpd_oauth_'+digest(state)[:24]
+def cookie(h,v,maxage,state=None):
+    name=flow_name(state or v) if (state or v) else 'mdpd_discord_state'
+    return name+'='+v+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+str(maxage)
+def flow_matches(headers,state):
+    if not isinstance(state,str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}',state):return False
+    cookies=SimpleCookie()
+    try:cookies.load(headers.get('Cookie',''))
+    except Exception:return False
+    saved=cookies.get(flow_name(state))
+    return bool(saved and hmac.compare_digest(saved.value,state))
+
 def redirect(h,url,cookies=()):
     h.send_response(303);h.send_header('Location',url);h.send_header('Cache-Control','no-store');h.send_header('Referrer-Policy','no-referrer')
     for value in cookies:h.send_header('Set-Cookie',value)
     h.send_header('Content-Length','0');h.end_headers()
-def error(h,code):
-    redirect(h,'/?discord_status='+code,[cookie(h,'',0)])
+def error(h,code,state=None):
+    print('[MDPD] Discord sign-in result: '+code,flush=True)
+    redirect(h,'/?discord_status='+code,[cookie(h,'',0,state)] if state else [])
 def start(h,c,u,s,link,levels):
     if not ready():return error(h,'setup')
     if link and (not u or u['must_change'] or u.get('must_complete_profile') or not s):return error(h,'local')
@@ -133,34 +145,42 @@ def start(h,c,u,s,link,levels):
     redirect(h,'https://discord.com/oauth2/authorize?'+q,[cookie(h,state,600)])
 def callback(h,c,levels,one,audit,now,hashpw):
     q=parse_qs(urlparse(h.path).query);state=q.get('state',[''])[0];code=q.get('code',[''])[0]
-    cookies=SimpleCookie();cookies.load(h.headers.get('Cookie',''));saved=cookies.get('mdpd_discord_state')
-    if not saved or not state or len(state)>100 or not hmac.compare_digest(saved.value,state):return error(h,'state')
+    if not flow_matches(h.headers,state):return error(h,'browser')
     c.execute('BEGIN IMMEDIATE')
     row=one(c,'SELECT * FROM discord_oauth_states WHERE state=? AND expires>?',(digest(state),int(time.time())))
     c.execute('DELETE FROM discord_oauth_states WHERE state=?',(digest(state),));c.commit()
-    if not row or not code or len(code)>1024 or not ready():return error(h,'state')
+    if not row:return error(h,'expired',state)
+    if q.get('error') or not code:return error(h,'cancelled',state)
+    if len(code)>1024 or not ready():return error(h,'setup',state)
+    stage='token'
     try:
         cfg=config()
         tok=request('/oauth2/token',method='POST',form=True,data={'client_id':cfg['CLIENT_ID'],'client_secret':cfg['CLIENT_SECRET'],'grant_type':'authorization_code','code':code,'redirect_uri':REDIRECT})
         access=tok.get('access_token')
         if not isinstance(access,str) or not access:raise DiscordError('OAuth token missing.')
+        stage='identity'
         me=request('/users/@me',auth='Bearer '+access);uid=me.get('id')
         if not snow(uid):raise DiscordError('Invalid Discord identity.')
         if row['local_user'] is not None:
             local=one(c,'SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND s.token=? AND s.expires>? AND u.active=1 AND u.deleted=0',(row['local_user'],row['local_session'],int(time.time())))
-            if not local or local['must_change'] or local.get('must_complete_profile'):return error(h,'local')
+            if not local or local['must_change'] or local.get('must_complete_profile'):return error(h,'local',state)
         else:
             local=one(c,'SELECT u.* FROM users u JOIN discord_links l ON l.user_id=u.id WHERE l.discord_id=? AND u.active=1 AND u.deleted=0',(uid,))
 
         # Verify configured server and invite refer to the same guild before joining.
+        stage='guild'
         verify_guild()
-        m=member(uid,access=access,fresh=True);rank=rank_for(m,levels)
+        stage='membership'
+        m=member(uid,access=access,fresh=True)
+        stage='rank'
+        rank=rank_for(m,levels)
+        stage='account'
         c.execute('BEGIN IMMEDIATE')
         if local is None:
             name=str(me.get('username') or uid)[:100]
             display=str(me.get('global_name') or name)[:100]
             if one(c,'SELECT id FROM users WHERE username=? OR discord=? COLLATE NOCASE OR discord=? COLLATE NOCASE',('discord-'+uid,name,uid)):
-                c.rollback();return error(h,'unlinked')
+                c.rollback();return error(h,'unlinked',state)
             i=c.execute('INSERT INTO users(username,password,discord,fivem,rank,callsign,level,must_change,created,display_name,must_complete_profile) VALUES(?,?,?,?,?,?,?,?,?,?,?)',('discord-'+uid,hashpw(secrets.token_urlsafe(48)),name,display,rank,'D-'+uid,levels[rank],0,now(),display,1)).lastrowid
             c.execute('INSERT INTO discord_links VALUES(?,?,?)',(i,uid,now()))
             local=one(c,'SELECT * FROM users WHERE id=?',(i,))
@@ -178,9 +198,12 @@ def callback(h,c,levels,one,audit,now,hashpw):
         c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(digest(token),local['id'],csrf,t+43200))
         c.execute('INSERT INTO discord_sessions VALUES(?,?)',(digest(token),uid))
         c.execute('UPDATE users SET onboarding_download=0 WHERE id=?',(local['id'],));audit(c,current,'Discord login','Verified guild membership and mapped role');c.commit()
-        redirect(h,'/',[h.cookie(token),cookie(h,'',0)])
+        print('[MDPD] Discord sign-in result: success',flush=True)
+        redirect(h,'/',[h.cookie(token),cookie(h,'',0,state)])
     except (DiscordError,KeyError,TypeError,ValueError):
-        c.rollback();return error(h,'verify')
+        c.rollback();return error(h,stage,state)
+    except Exception:
+        c.rollback();return error(h,'account',state)
 def verify_session(c,u,s,levels,one):
     if not u or not s:return u,s
     d=one(c,'SELECT discord_id FROM discord_sessions WHERE token=?',(s['token'],))
