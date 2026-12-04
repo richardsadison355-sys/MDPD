@@ -8,7 +8,7 @@ s=rep(s,'        fto.migrate(c)','        fto.migrate(c)\n        discord_auth.m
 s=rep(s,"u=one(c,'SELECT * FROM users WHERE id=? AND active=1',(s['user_id'],)); return u,s","u=one(c,'SELECT * FROM users WHERE id=? AND active=1',(s['user_id'],)); return discord_auth.verify_session(c,u,s,ROLE_LEVELS,one)")
 s=rep(s,"    def log_message(self,fmt,*args): print('[MDPD]',self.address_string(),fmt%args,flush=True)","    def log_message(self,fmt,*args):\n        if urlparse(self.path).path=='/api/discord/callback': print('[MDPD] Discord OAuth callback',flush=True); return\n        print('[MDPD]',self.address_string(),fmt%args,flush=True)")
 s=rep(s,"                u,s=self.session(c)\n","""                if method=='GET' and path=='/api/discord/callback':
-                    return discord_auth.callback(self,c,ROLE_LEVELS,one,audit,now)
+                    return discord_auth.callback(self,c,ROLE_LEVELS,one,audit,now,hashpw)
                 u,s=self.session(c)
                 if method=='GET' and path in ('/api/discord/start','/api/discord/link'):
                     return discord_auth.start(self,c,u,s,path.endswith('/link'),ROLE_LEVELS)
@@ -24,5 +24,5 @@ s=rep(s,"case 'My Profile':return","case 'Discord Integration':return discordInt
 s=rep(s,"case 'public-login':","case 'discord-load-roles':await discordLoadRoles();return;\ncase 'public-login':")
 s=rep(s,'<main class="main">${view()}</main>','<main class="main">${discordNotice()}${view()}</main>')
 p.write_text(s+'\n'+Path('discord_ui.js').read_text())
-p=Path('static/index.html');s=p.read_text();p.write_text(rep(s,'/app.js?v=fto-1','/app.js?v=discord-auto-roles-2'))
+p=Path('static/index.html');s=p.read_text();p.write_text(rep(s,'/app.js?v=fto-1','/app.js?v=discord-direct-login-3'))
 p=Path('static/style.css');p.write_text(p.read_text()+'\n.discord-login{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.discord-button{display:inline-block;background:#5865f2;color:white!important;font-weight:700;text-decoration:none;border-radius:8px;padding:12px 16px;margin:8px 0;min-height:44px}.discord-login .discord-button{display:block;text-align:center}#discord-role-results{margin-top:16px}\n')

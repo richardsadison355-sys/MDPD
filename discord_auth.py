@@ -125,16 +125,13 @@ def error(h,code):
     redirect(h,'/?discord_status='+code,[cookie(h,'',0)])
 def start(h,c,u,s,link,levels):
     if not ready():return error(h,'setup')
-    try:
-        if not mapping(levels):return error(h,'setup')
-    except DiscordError:return error(h,'setup')
     if link and (not u or u['must_change'] or u.get('must_complete_profile') or not s):return error(h,'local')
     state=secrets.token_urlsafe(32);t=int(time.time())
     c.execute('DELETE FROM discord_oauth_states WHERE expires<?',(t,))
     c.execute('INSERT INTO discord_oauth_states VALUES(?,?,?,?)',(digest(state),t+600,u['id'] if link else None,s['token'] if link else None));c.commit()
     q=urlencode({'client_id':config()['CLIENT_ID'],'response_type':'code','redirect_uri':REDIRECT,'scope':'identify guilds.join','state':state,'prompt':'consent'})
     redirect(h,'https://discord.com/oauth2/authorize?'+q,[cookie(h,state,600)])
-def callback(h,c,levels,one,audit,now):
+def callback(h,c,levels,one,audit,now,hashpw):
     q=parse_qs(urlparse(h.path).query);state=q.get('state',[''])[0];code=q.get('code',[''])[0]
     cookies=SimpleCookie();cookies.load(h.headers.get('Cookie',''));saved=cookies.get('mdpd_discord_state')
     if not saved or not state or len(state)>100 or not hmac.compare_digest(saved.value,state):return error(h,'state')
@@ -154,11 +151,20 @@ def callback(h,c,levels,one,audit,now):
             if not local or local['must_change'] or local.get('must_complete_profile'):return error(h,'local')
         else:
             local=one(c,'SELECT u.* FROM users u JOIN discord_links l ON l.user_id=u.id WHERE l.discord_id=? AND u.active=1 AND u.deleted=0',(uid,))
-            if not local:return error(h,'unlinked')
+
         # Verify configured server and invite refer to the same guild before joining.
         verify_guild()
-        m=member(uid,access=access,fresh=True);rank=rank_for(m,levels);cap_user(local,rank,levels)
+        m=member(uid,access=access,fresh=True);rank=rank_for(m,levels)
         c.execute('BEGIN IMMEDIATE')
+        if local is None:
+            name=str(me.get('username') or uid)[:100]
+            display=str(me.get('global_name') or name)[:100]
+            if one(c,'SELECT id FROM users WHERE username=? OR discord=? COLLATE NOCASE OR discord=? COLLATE NOCASE',('discord-'+uid,name,uid)):
+                c.rollback();return error(h,'unlinked')
+            i=c.execute('INSERT INTO users(username,password,discord,fivem,rank,callsign,level,must_change,created,display_name,must_complete_profile) VALUES(?,?,?,?,?,?,?,?,?,?,?)',('discord-'+uid,hashpw(secrets.token_urlsafe(48)),name,display,rank,'D-'+uid,levels[rank],0,now(),display,1)).lastrowid
+            c.execute('INSERT INTO discord_links VALUES(?,?,?)',(i,uid,now()))
+            local=one(c,'SELECT * FROM users WHERE id=?',(i,))
+            audit(c,local,'Discord account created','Verified Discord rank '+rank)
         current=one(c,'SELECT * FROM users WHERE id=? AND active=1 AND deleted=0',(local['id'],))
         if not current:raise DiscordError('Account inactive.')
         existing=one(c,'SELECT * FROM discord_links WHERE user_id=? OR discord_id=?',(local['id'],uid))
