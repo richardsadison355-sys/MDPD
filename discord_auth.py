@@ -245,9 +245,26 @@ def verify_session(c,u,s,levels,one):
         s['discord_rank']=rank;s['discord_role_ids']=m['roles']
         return cap_user(u,rank,levels),s
     except DiscordError:return None,None
+def avatar_url(m):
+    user=m.get('user',{})
+    uid=user.get('id')
+    if not snow(uid):return ''
+    guild=config()['GUILD_ID']
+    guild_avatar=m.get('avatar')
+    valid=lambda v:isinstance(v,str) and bool(re.fullmatch(r'(?:a_)?[0-9a-fA-F]{32}',v))
+    if snow(guild) and valid(guild_avatar):
+        return 'https://cdn.discordapp.com/guilds/'+guild+'/users/'+uid+'/avatars/'+guild_avatar+'.png?size=128'
+    if valid(user.get('avatar')):
+        return 'https://cdn.discordapp.com/avatars/'+uid+'/'+user['avatar']+'.png?size=128'
+    discriminator=user.get('discriminator','0')
+    index=int(discriminator)%5 if isinstance(discriminator,str) and discriminator.isdigit() and discriminator!='0' else (int(uid)>>22)%6
+    return 'https://cdn.discordapp.com/embed/avatars/'+str(index)+'.png'
 def state(c,u,s,levels,one,rows):
     link=one(c,'SELECT discord_id,linked_at FROM discord_links WHERE user_id=?',(u['id'],))
-    out={'configured':ready(),'linked':link,'session_rank':s.get('discord_rank'),'role_ids':s.get('discord_role_ids',[])}
+    out={'configured':ready(),'linked':link,'session_rank':s.get('discord_rank'),'role_ids':s.get('discord_role_ids',[]),'avatar_url':''}
+    if link:
+        try:out['avatar_url']=avatar_url(member(link['discord_id']))
+        except DiscordError:pass
     if u['level']>=5 and levels.get(u['rank'],-1)>=5:
         out['bindings']=bindings(c)
         out['links']=rows(c,'SELECT user_id,discord_id,linked_at FROM discord_links')
