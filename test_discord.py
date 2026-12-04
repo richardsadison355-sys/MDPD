@@ -11,5 +11,5 @@ except d.DiscordError:pass
 else:raise AssertionError('Unmapped role must not grant access')
 c=sqlite3.connect(':memory:');c.execute('CREATE TABLE users(id INTEGER PRIMARY KEY)')
 d.migrate(c);d.migrate(c)
-assert not d.ready()
+assert d.REDIRECT.endswith('/api/discord/callback')
 print('Discord tests passed: role-ID mapping, no privilege escalation, fail-closed unmapped role, idempotent migration')

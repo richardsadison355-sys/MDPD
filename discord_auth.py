@@ -44,6 +44,9 @@ def guild_path():
     g=config()['GUILD_ID']
     if not snow(g):raise DiscordError('Discord server ID is not configured.')
     return '/guilds/'+g
+def verify_guild():
+    invite=request('/invites/Qcabk5txbw')
+    if str(invite.get('guild',{}).get('id',''))!=config()['GUILD_ID']:raise DiscordError('Invite and configured server do not match.')
 def member(uid,access=None,fresh=False):
     if not snow(uid):raise DiscordError('Invalid Discord user ID.')
     key=(config()['GUILD_ID'],uid)
@@ -119,8 +122,7 @@ def callback(h,c,levels,one,audit,now):
             local=one(c,'SELECT u.* FROM users u JOIN discord_links l ON l.user_id=u.id WHERE l.discord_id=? AND u.active=1 AND u.deleted=0',(uid,))
             if not local:return error(h,'unlinked')
         # Verify configured server and invite refer to the same guild before joining.
-        invite=request('/invites/Qcabk5txbw')
-        if str(invite.get('guild',{}).get('id',''))!=cfg['GUILD_ID']:raise DiscordError('Invite and configured server do not match.')
+        verify_guild()
         m=member(uid,access=access,fresh=True);rank=rank_for(m,levels);cap_user(local,rank,levels)
         c.execute('BEGIN IMMEDIATE')
         current=one(c,'SELECT * FROM users WHERE id=? AND active=1 AND deleted=0',(local['id'],))
@@ -162,7 +164,7 @@ def mutate(a,c,u,d,levels,require,one,integer,target,can_manage,audit,now):
     require(command(u,levels),'Captain+ only.',403)
     try:
         if a=='discord-roles':
-            g=bot(guild_path());rs=bot(guild_path()+'/roles');mp=mapping(levels)
+            verify_guild();g=bot(guild_path());rs=bot(guild_path()+'/roles');mp=mapping(levels)
             require(isinstance(rs,list),'Discord role list unavailable.',502)
             return {'guild':g.get('name','Discord server'),'roles':[{'id':r['id'],'name':r['name'],'position':r['position'],'managed':r.get('managed',False),'rank':mp.get(r['id']),'level':levels.get(mp.get(r['id']))} for r in sorted(rs,key=lambda r:r['position'],reverse=True)]}
         if a in ('discord-bind','discord-unbind'):
@@ -170,7 +172,7 @@ def mutate(a,c,u,d,levels,require,one,integer,target,can_manage,audit,now):
             if a=='discord-bind':
                 uid=d.get('discord_id');require(snow(uid),'Enter the numeric Discord user ID.',400)
                 require(t['active'],'Account inactive.',400)
-                member(uid,fresh=True)
+                verify_guild();member(uid,fresh=True)
                 require(not one(c,'SELECT user_id FROM discord_links WHERE user_id=? OR discord_id=?',(t['id'],uid)),'Account or Discord identity already linked.',409)
                 c.execute('INSERT INTO discord_links VALUES(?,?,?)',(t['id'],uid,now()));audit(c,u,'Discord account assigned',t['username']+' / '+uid)
             else:
