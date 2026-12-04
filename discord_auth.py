@@ -1,0 +1,180 @@
+"""Discord OAuth2 integration. No Discord credentials or OAuth tokens are persisted."""
+import os,json,secrets,time,hashlib,hmac,re
+from urllib.parse import urlencode,parse_qs,urlparse
+from urllib.request import Request,urlopen
+from urllib.error import HTTPError,URLError
+from http.cookies import SimpleCookie
+from threading import Lock
+API='https://discord.com/api/v10'
+INVITE='https://discord.gg/Qcabk5txbw'
+REDIRECT='https://mdpd-production.up.railway.app/api/discord/callback'
+CACHE={}; CACHE_LOCK=Lock()
+class DiscordError(Exception):pass
+def digest(s):return hashlib.sha256(s.encode()).hexdigest()
+def snow(v):return isinstance(v,str) and bool(re.fullmatch(r'[0-9]{15,22}',v))
+def config():
+    return {k:os.environ.get('DISCORD_'+k,'').strip() for k in ('CLIENT_ID','CLIENT_SECRET','BOT_TOKEN','GUILD_ID','ROLE_MAP')}
+def mapping(levels):
+    try:
+        m=json.loads(config()['ROLE_MAP'] or '{}')
+        if not isinstance(m,dict) or any(not snow(k) or not isinstance(v,str) or v not in levels for k,v in m.items()):raise ValueError()
+        return m
+    except (ValueError,TypeError):raise DiscordError('Role mapping is invalid.')
+def ready():
+    c=config();return snow(c['CLIENT_ID']) and snow(c['GUILD_ID']) and bool(c['CLIENT_SECRET'] and c['BOT_TOKEN'])
+def request(path,method='GET',data=None,auth=None,form=False,missing=False):
+    headers={'Accept':'application/json','User-Agent':'MDPD-ACRP-Portal/1.0'}
+    if auth:headers['Authorization']=auth
+    body=None
+    if data is not None:
+        headers['Content-Type']='application/x-www-form-urlencoded' if form else 'application/json'
+        body=(urlencode(data) if form else json.dumps(data)).encode()
+    try:
+        with urlopen(Request(API+path,data=body,headers=headers,method=method),timeout=8) as r:
+            raw=r.read(2000000);return json.loads(raw) if raw else {}
+    except HTTPError as e:
+        if missing and e.code==404:return None
+        raise DiscordError('Discord rejected the request. Check bot configuration and permissions.') from None
+    except (URLError,TimeoutError,ValueError,OSError):raise DiscordError('Discord is temporarily unavailable.') from None
+def bot(path,**kw):
+    token=config()['BOT_TOKEN']
+    if not token:raise DiscordError('Discord bot is not configured.')
+    return request(path,auth='Bot '+token,**kw)
+def guild_path():
+    g=config()['GUILD_ID']
+    if not snow(g):raise DiscordError('Discord server ID is not configured.')
+    return '/guilds/'+g
+def member(uid,access=None,fresh=False):
+    if not snow(uid):raise DiscordError('Invalid Discord user ID.')
+    key=(config()['GUILD_ID'],uid)
+    if not fresh and not access:
+        with CACHE_LOCK:
+            cached=CACHE.get(key)
+            if cached and cached[0]>time.monotonic():return cached[1]
+    path=guild_path()+'/members/'+uid
+    m=bot(path,missing=True)
+    if m is None and access:
+        bot(path,method='PUT',data={'access_token':access})
+        m=bot(path,missing=True)
+    if not isinstance(m,dict) or m.get('pending') or not isinstance(m.get('roles'),list):raise DiscordError('Server membership or membership screening is incomplete.')
+    if str(m.get('user',{}).get('id',''))!=uid:raise DiscordError('Discord member identity could not be verified.')
+    with CACHE_LOCK:
+        if len(CACHE)>5000:CACHE.clear()
+        CACHE[key]=(time.monotonic()+20,m)
+    return m
+def rank_for(m,levels):
+    roles=mapping(levels)
+    ranks=[roles[r] for r in m.get('roles',[]) if r in roles]
+    order=list(levels)
+    if not ranks:raise DiscordError('No approved MDPD rank role is assigned.')
+    return max(ranks,key=lambda r:(levels[r],order.index(r)))
+def cap_user(u,rank,levels):
+    if rank not in levels or u['rank'] not in levels:raise DiscordError('Invalid rank.')
+    v=dict(u);order=list(levels)
+    v['rank']=min((u['rank'],rank),key=lambda r:(levels[r],order.index(r)))
+    v['level']=min(u['level'],levels[v['rank']],levels[rank])
+    return v
+def migrate(c):
+    c.execute('CREATE TABLE IF NOT EXISTS discord_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),discord_id TEXT NOT NULL UNIQUE,linked_at TEXT NOT NULL)')
+    c.execute('CREATE TABLE IF NOT EXISTS discord_oauth_states(state TEXT PRIMARY KEY,expires INTEGER NOT NULL,local_user INTEGER,local_session TEXT)')
+    c.execute('CREATE TABLE IF NOT EXISTS discord_sessions(token TEXT PRIMARY KEY,discord_id TEXT NOT NULL)')
+def cookie(h,v,maxage):
+    return 'mdpd_discord_state='+v+'; Path=/api/discord/callback; HttpOnly; SameSite=Lax; Max-Age='+str(maxage)+('; Secure' if h.cookie('').endswith('; Secure') else '')
+def redirect(h,url,cookies=()):
+    h.send_response(303);h.send_header('Location',url);h.send_header('Cache-Control','no-store');h.send_header('Referrer-Policy','no-referrer')
+    for value in cookies:h.send_header('Set-Cookie',value)
+    h.send_header('Content-Length','0');h.end_headers()
+def error(h,code):
+    redirect(h,'/?discord_status='+code,[cookie(h,'',0)])
+def start(h,c,u,s,link,levels):
+    if not ready():return error(h,'setup')
+    try:
+        if not mapping(levels):return error(h,'setup')
+    except DiscordError:return error(h,'setup')
+    if link and (not u or u['must_change'] or u.get('must_complete_profile') or not s):return error(h,'local')
+    state=secrets.token_urlsafe(32);t=int(time.time())
+    c.execute('DELETE FROM discord_oauth_states WHERE expires<?',(t,))
+    c.execute('INSERT INTO discord_oauth_states VALUES(?,?,?,?)',(digest(state),t+600,u['id'] if link else None,s['token'] if link else None));c.commit()
+    q=urlencode({'client_id':config()['CLIENT_ID'],'response_type':'code','redirect_uri':REDIRECT,'scope':'identify guilds.join','state':state,'prompt':'consent'})
+    redirect(h,'https://discord.com/oauth2/authorize?'+q,[cookie(h,state,600)])
+def callback(h,c,levels,one,audit,now):
+    q=parse_qs(urlparse(h.path).query);state=q.get('state',[''])[0];code=q.get('code',[''])[0]
+    cookies=SimpleCookie();cookies.load(h.headers.get('Cookie',''));saved=cookies.get('mdpd_discord_state')
+    if not saved or not state or len(state)>100 or not hmac.compare_digest(saved.value,state):return error(h,'state')
+    c.execute('BEGIN IMMEDIATE')
+    row=one(c,'SELECT * FROM discord_oauth_states WHERE state=? AND expires>?',(digest(state),int(time.time())))
+    c.execute('DELETE FROM discord_oauth_states WHERE state=?',(digest(state),));c.commit()
+    if not row or not code or len(code)>1024 or not ready():return error(h,'state')
+    try:
+        cfg=config()
+        tok=request('/oauth2/token',method='POST',form=True,data={'client_id':cfg['CLIENT_ID'],'client_secret':cfg['CLIENT_SECRET'],'grant_type':'authorization_code','code':code,'redirect_uri':REDIRECT})
+        access=tok.get('access_token')
+        if not isinstance(access,str) or not access:raise DiscordError('OAuth token missing.')
+        me=request('/users/@me',auth='Bearer '+access);uid=me.get('id')
+        if not snow(uid):raise DiscordError('Invalid Discord identity.')
+        if row['local_user'] is not None:
+            local=one(c,'SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE u.id=? AND s.token=? AND s.expires>? AND u.active=1 AND u.deleted=0',(row['local_user'],row['local_session'],int(time.time())))
+            if not local or local['must_change'] or local.get('must_complete_profile'):return error(h,'local')
+        else:
+            local=one(c,'SELECT u.* FROM users u JOIN discord_links l ON l.user_id=u.id WHERE l.discord_id=? AND u.active=1 AND u.deleted=0',(uid,))
+            if not local:return error(h,'unlinked')
+        # Verify configured server and invite refer to the same guild before joining.
+        invite=request('/invites/Qcabk5txbw')
+        if str(invite.get('guild',{}).get('id',''))!=cfg['GUILD_ID']:raise DiscordError('Invite and configured server do not match.')
+        m=member(uid,access=access,fresh=True);rank=rank_for(m,levels);cap_user(local,rank,levels)
+        c.execute('BEGIN IMMEDIATE')
+        current=one(c,'SELECT * FROM users WHERE id=? AND active=1 AND deleted=0',(local['id'],))
+        if not current:raise DiscordError('Account inactive.')
+        existing=one(c,'SELECT * FROM discord_links WHERE user_id=? OR discord_id=?',(local['id'],uid))
+        if existing and (existing['user_id']!=local['id'] or existing['discord_id']!=uid):raise DiscordError('Account already linked.')
+        if row['local_user'] is not None:
+            if not one(c,'SELECT token FROM sessions WHERE token=? AND user_id=? AND expires>?',(row['local_session'],local['id'],int(time.time()))):raise DiscordError('Local session expired.')
+            c.execute('INSERT OR IGNORE INTO discord_links VALUES(?,?,?)',(local['id'],uid,now()));audit(c,current,'Discord account linked','Verified Discord ID '+uid)
+        elif not existing:raise DiscordError('Account link removed.')
+        token=secrets.token_urlsafe(32);csrf=secrets.token_urlsafe(24);t=int(time.time())
+        c.execute('DELETE FROM sessions WHERE expires<?',(t,));c.execute('DELETE FROM discord_sessions WHERE token NOT IN (SELECT token FROM sessions)')
+        c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(digest(token),local['id'],csrf,t+43200))
+        c.execute('INSERT INTO discord_sessions VALUES(?,?)',(digest(token),uid))
+        c.execute('UPDATE users SET onboarding_download=0 WHERE id=?',(local['id'],));audit(c,current,'Discord login','Verified guild membership and mapped role');c.commit()
+        redirect(h,'/',[h.cookie(token),cookie(h,'',0)])
+    except (DiscordError,KeyError,TypeError,ValueError):
+        c.rollback();return error(h,'verify')
+def verify_session(c,u,s,levels,one):
+    if not u or not s:return u,s
+    d=one(c,'SELECT discord_id FROM discord_sessions WHERE token=?',(s['token'],))
+    if not d:return u,s
+    link=one(c,'SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],))
+    if not link or link['discord_id']!=d['discord_id']:return None,None
+    try:
+        m=member(d['discord_id']);rank=rank_for(m,levels)
+        s['discord_rank']=rank;s['discord_role_ids']=m['roles']
+        return cap_user(u,rank,levels),s
+    except DiscordError:return None,None
+def state(c,u,s,levels,one,rows):
+    link=one(c,'SELECT discord_id,linked_at FROM discord_links WHERE user_id=?',(u['id'],))
+    out={'configured':ready(),'linked':link,'session_rank':s.get('discord_rank'),'role_ids':s.get('discord_role_ids',[])}
+    if u['level']>=5 and levels.get(u['rank'],-1)>=5:
+        out['links']=rows(c,'SELECT user_id,discord_id,linked_at FROM discord_links')
+        cfg=config();out['bot_invite']='https://discord.com/oauth2/authorize?'+urlencode({'client_id':cfg['CLIENT_ID'],'scope':'bot','permissions':'1','guild_id':cfg['GUILD_ID'],'disable_guild_select':'true'}) if snow(cfg['CLIENT_ID']) and snow(cfg['GUILD_ID']) else ''
+    return out
+def command(u,levels):return u['level']>=5 and levels.get(u['rank'],-1)>=5
+def mutate(a,c,u,d,levels,require,one,integer,target,can_manage,audit,now):
+    require(command(u,levels),'Captain+ only.',403)
+    try:
+        if a=='discord-roles':
+            g=bot(guild_path());rs=bot(guild_path()+'/roles');mp=mapping(levels)
+            require(isinstance(rs,list),'Discord role list unavailable.',502)
+            return {'guild':g.get('name','Discord server'),'roles':[{'id':r['id'],'name':r['name'],'position':r['position'],'managed':r.get('managed',False),'rank':mp.get(r['id']),'level':levels.get(mp.get(r['id']))} for r in sorted(rs,key=lambda r:r['position'],reverse=True)]}
+        if a in ('discord-bind','discord-unbind'):
+            t=target(c,integer(d,'target_id'));require(t['id']!=u['id'] and can_manage(u,t),'Account outside your command authority.',403)
+            if a=='discord-bind':
+                uid=d.get('discord_id');require(snow(uid),'Enter the numeric Discord user ID.',400)
+                require(t['active'],'Account inactive.',400)
+                member(uid,fresh=True)
+                require(not one(c,'SELECT user_id FROM discord_links WHERE user_id=? OR discord_id=?',(t['id'],uid)),'Account or Discord identity already linked.',409)
+                c.execute('INSERT INTO discord_links VALUES(?,?,?)',(t['id'],uid,now()));audit(c,u,'Discord account assigned',t['username']+' / '+uid)
+            else:
+                c.execute('DELETE FROM discord_links WHERE user_id=?',(t['id'],));c.execute('DELETE FROM sessions WHERE user_id=? AND token IN (SELECT token FROM discord_sessions)',(t['id'],));audit(c,u,'Discord account unlinked',t['username'])
+            return {'ok':True}
+        require(False,'Unknown Discord action.',404)
+    except DiscordError as e:require(False,str(e),502)
