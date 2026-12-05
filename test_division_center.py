@@ -28,3 +28,51 @@ with patch.object(d.discord_auth,'member',side_effect=d.discord_auth.DiscordErro
     assert d.access(DB(),person,{'Officer':2},True)==([],[],False)
 assert 'No authorized division documents' in d.render_center({'roles':[],'divisions':[],'verified':False})
 print('Division page, role boundary and unavailable Discord tests passed.')
+
+# Exercise the real HTML and PDF response handlers, not merely role matching.
+from io import BytesIO
+levels={'Cadet':0,'Officer':2,'LT':4,'Captain':5,'Police Commander':5,'Deputy Chief':6,'Assistant Chief of Police':6,'Chief':7}
+class HTTPError(Exception):
+    pass
+def require(condition,message,status=400):
+    if not condition:raise HTTPError(status,message)
+class Response:
+    def __init__(self):self.wfile=BytesIO();self.headers={};self.status=None
+    def send_response(self,status):self.status=status
+    def send_header(self,key,value):self.headers[key]=value
+    def end_headers(self):pass
+class Unlinked:
+    def execute(self,*args):return self
+    def fetchone(self):return None
+for rank in ('Captain','Police Commander','Deputy Chief','Assistant Chief of Police','Chief'):
+    command={'id':1,'rank':rank,'level':levels[rank],'active':1}
+    # A command account needs no Discord API or database lookup for divisions.
+    assert d.access(None,command,levels,True)[0]==list(d.DIVISIONS)
+    response=Response()
+    d.serve_center(response,None,command,levels,require)
+    html=response.wfile.getvalue().decode()
+    assert response.status==200 and 'COMMAND CLEARANCE' in html
+    assert html.count('Fillable PDF template')==35
+    for key in d.DIVISIONS:
+        response=Response()
+        d.serve(response,None,command,levels,'/api/division-pdf/'+key+'/application.pdf',require)
+        assert response.status==200 and response.headers['Content-Type']=='application/pdf'
+        assert response.wfile.getvalue().startswith(b'%PDF-')
+assert d.access(Unlinked(),{'id':1,'rank':'LT','level':4},levels,True)[0]==[]
+assert d.access(Unlinked(),{'id':1,'rank':'Officer','level':7},levels,True)[0]==[]
+assert d.access(Unlinked(),{'id':1,'rank':'Captain','level':4},levels,True)[0]==[]
+assert d.access(Unlinked(),{'id':1,'rank':'Chief','level':7,'must_change':1},levels,True)[0]==[]
+assert d.access(Unlinked(),{'id':1,'rank':'Chief','level':7,'active':0},levels,True)[0]==[]
+with patch.object(d.discord_auth,'member',return_value={'roles':['3'],'user':{}}),patch.object(d.discord_auth,'rank_for',return_value='Officer'),patch.object(d.discord_auth,'role_catalog',return_value=rs):
+    response=Response()
+    d.serve(response,DB(),person,levels,'/api/division-pdf/k9/application.pdf',require)
+    assert response.status==200
+    try:
+        d.serve(Response(),DB(),person,levels,'/api/division-pdf/swat/application.pdf',require)
+    except HTTPError as exc:assert exc.args[0]==403
+    else:raise AssertionError('Unauthorized PDF access')
+for path in ('/api/division-pdf/swat/application.pdf','/api/division-pdf/k9/application.pdf'):
+    try:d.serve(Response(),None,None,levels,path,require)
+    except HTTPError as exc:assert exc.args[0]==401
+    else:raise AssertionError('Unauthenticated PDF access')
+print('Captain+ command clearance, all five division PDF endpoints, non-command isolation and logged-out denial passed.')

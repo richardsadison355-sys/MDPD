@@ -15,5 +15,5 @@ for name in ('Divisions','Division','Division Management'):
 s=rep(s," const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];"," if(!side.querySelector('[data-id=\"Division Document Center\"]')){const b=document.createElement('button');b.type='button';b.className='navbtn';b.dataset.action='nav';b.dataset.id='Division Document Center';b.textContent='Division Document Center';const existing=side.querySelector('.navbtn[data-id=\"Divisions\"],.navbtn[data-id=\"Division\"],.navbtn[data-id=\"Division Management\"]');if(existing)existing.replaceWith(b);else side.append(b);}\n const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];")
 p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
-s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=division-pdf-rebuild-18')
+s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=division-command-clearance-19')
 p.write_text(s)

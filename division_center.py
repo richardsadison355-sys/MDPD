@@ -42,10 +42,17 @@ def match_roles(catalog,ids):
         if role and role in bounded and role['id'] in ids:allowed.append(key)
     assigned=[{'name':r['name'],'id':r['id'],'position':r.get('position',0)} for r in sorted(bounded,key=lambda x:x.get('position',0),reverse=True) if r['id'] in ids and (upper and lower or any(role_key(r['name'])==role_key(v[1]) for v in DIVISIONS.values())) and not r.get('managed')]
     return allowed,assigned
+def command_clearance(u,levels):
+    # u is the authenticated server-side account, already capped by Discord
+    # session validation when linked. Never use client-provided rank or roles.
+    return bool(u and not u.get('must_change') and not u.get('must_complete_profile')
+                and u.get('active',1) and u.get('level',-1)>=levels.get('Captain',5)
+                and levels.get(u.get('rank'),-1)>=levels.get('Captain',5))
 def access(c,u,levels,fresh=False):
     if not u:return [],[],False
-    if u.get('must_change') or u.get('must_complete_profile'):return [],[],False
-    command=u['level']>=5 and levels.get(u['rank'],-1)>=5
+    if u.get('must_change') or u.get('must_complete_profile') or not u.get('active',1):return [],[],False
+    # Command clearance does not depend on a divisional role or Discord catalog.
+    if command_clearance(u,levels):return list(DIVISIONS),[],False
     link=c.execute('SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],)).fetchone()
     if not link:return [],[],False
     try:
@@ -53,14 +60,14 @@ def access(c,u,levels,fresh=False):
         if member.get('user',{}).get('bot'):return [],[],False
         rank=discord_auth.rank_for(member,levels,c)
         capped=discord_auth.cap_user(u,rank,levels)
-        command=capped['level']>=5 and levels.get(capped['rank'],-1)>=5
         allowed,roles=match_roles(discord_auth.role_catalog(fresh=fresh),member['roles'])
-        return (list(DIVISIONS) if command else allowed),roles,True
+        return allowed,roles,True
     except discord_auth.DiscordError:
         return [],[],False
-def state(c,u,levels):
-    allowed,roles,verified=access(c,dict(u),levels)
-    return {'verified':verified,'roles':roles,'divisions':[{'id':key,'name':DIVISIONS[key][0],'forms':[{'id':k,'title':v[0]} for k,v in FORMS.items()]} for key in allowed]}
+def state(c,u,levels,fresh=False):
+    person=dict(u) if u else {}
+    allowed,roles,verified=access(c,person,levels,fresh=fresh)
+    return {'command':command_clearance(person,levels),'verified':verified,'roles':roles,'divisions':[{'id':key,'name':DIVISIONS[key][0],'forms':[{'id':k,'title':v[0]} for k,v in FORMS.items()]} for key in allowed]}
 def pdf(key,form):
     division=DIVISIONS[key][0]
     title,fields=FORMS[form]
@@ -90,7 +97,7 @@ def serve(handler,c,u,levels,path,require):
     require(form in FORMS,'Document not found.',404)
     require(u,'Sign in required.',401)
     allowed,_,_=access(c,dict(u),levels,fresh=True)
-    require(key in allowed,'Discord division membership required.',403)
+    require(key in allowed,'Captain+ clearance or matching Discord division membership required.',403)
     data=pdf(key,form)
     handler.send_response(200)
     handler.send_header('Content-Type','application/pdf')
@@ -109,15 +116,14 @@ def render_center(data):
             url='/api/division-pdf/'+div['id']+'/'+form['id']+'.pdf'
             cards.append('<article><span class="pdf">PDF</span><div><strong>'+escape(form['title'])+'</strong><p>Fillable PDF template</p><a href="'+url+'" target="_blank" rel="noopener">Open / print</a> &nbsp; <a href="'+url+'" download>Download</a></div></article>')
         groups.append('<section><div class="sectionhead"><h2>'+escape(div['name'])+'</h2><span class="authorized">Authorized</span></div><div class="grid">'+''.join(cards)+'</div></section>')
-    message='Discord membership verified. Only your authorized divisions are shown.' if data['verified'] else 'Discord membership could not be verified. Link your account or contact Command Staff.'
+    message='COMMAND CLEARANCE · Full access to all five divisions and 35 PDF forms.' if data.get('command') else ('Discord membership verified. Only your authorized divisions are shown.' if data['verified'] else 'Discord membership could not be verified. Link your account or contact Command Staff.')
     assigned=''.join('<li>'+escape(r['name'])+'</li>' for r in roles)
     return '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Division Document Center | MDPD</title><style>
     *{box-sizing:border-box}body{margin:0;background:#f3f6f4;color:#183b29;font:15px/1.55 system-ui,-apple-system,sans-serif}header{background:#103b2b;color:#fff;padding:24px 5%;border-bottom:4px solid #d4af52}header p{color:#e5d8aa;letter-spacing:.06em;font-size:11px;font-weight:700;margin:0}h1{margin:7px 0;font-size:clamp(24px,5vw,36px)}header a{color:#fff}main{max-width:1100px;margin:24px auto;padding:0 16px}section,.notice{background:#fff;border:1px solid #d5dfd7;border-radius:12px;padding:18px;margin-bottom:16px}h2{font-size:20px;margin:0}.sectionhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.authorized{font-size:12px;color:#23573d}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}article{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid #d5dfd7;border-radius:9px}article p{font-size:13px;color:#52695c;margin:5px 0}.pdf{background:#e5eee7;font-size:11px;font-weight:700;padding:6px;border-radius:5px}a{color:#205b3c;font-weight:600}li{overflow-wrap:anywhere}footer{text-align:center;color:#52695c;font-size:12px;padding:20px}.notice p{margin:0 0 8px}
-    </style></head><body><header><p>ATLANTIC COAST RP · OFFICE OF COMMAND STAFF</p><h1>Division Document Center</h1><a href="/">Back to personnel portal</a></header><main><div class="notice"><p>'''+escape(message)+'''</p>'''+('<details><summary>Verified Discord division roles</summary><ul>'+assigned+'</ul></details>' if roles else '')+('' if data['verified'] else '<p><a href="/api/discord/link">Link Discord</a> · <a href="https://discord.gg/Qcabk5txbw">Join ACRP</a></p>')+'''</div>'''+(''.join(groups) or '<section><h2>No authorized division documents</h2><p>Request the appropriate Discord division role from Command Staff.</p></section>')+'''</main><footer>MDPD · Fictional roleplay documents only</footer></body></html>'''
+    </style></head><body><header><p>ATLANTIC COAST RP · OFFICE OF COMMAND STAFF</p><h1>Division Document Center</h1><a href="/">Back to personnel portal</a></header><main><div class="notice"><p>'''+escape(message)+'''</p>'''+('<details><summary>Verified Discord division roles</summary><ul>'+assigned+'</ul></details>' if roles else '')+('' if data['verified'] or data.get('command') else '<p><a href="/api/discord/link">Link Discord</a> · <a href="https://discord.gg/Qcabk5txbw">Join ACRP</a></p>')+'''</div>'''+(''.join(groups) or '<section><h2>No authorized division documents</h2><p>Request the appropriate Discord division role from Command Staff.</p></section>')+'''</main><footer>MDPD · Fictional roleplay documents only</footer></body></html>'''
 def serve_center(handler,c,u,levels,require):
     require(u,'Sign in required.',401)
-    allowed,roles,verified=access(c,dict(u),levels,fresh=True)
-    data={'verified':verified,'roles':roles,'divisions':[{'id':key,'name':DIVISIONS[key][0],'forms':[{'id':k,'title':v[0]} for k,v in FORMS.items()]} for key in allowed]}
+    data=state(c,u,levels,fresh=True)
     body=render_center(data).encode('utf-8')
     handler.send_response(200)
     handler.send_header('Content-Type','text/html; charset=utf-8')
