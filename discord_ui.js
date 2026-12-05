@@ -40,10 +40,14 @@ const managementNavigation=[
 const managementNames={...Object.fromEntries(managementNavigation.flatMap(([,items])=>items)),'My Profile':'Profile Settings','My Files':'My Personnel File'};
 let managementScroll=0;
 let managementSearch='';
+function legacyApplicationTab(id){
+ const label=String(id||'').trim().toLowerCase().replace(/[\s_-]+/g,' ');
+ return /^(applications?|applications? (center|centre|forms?|portal|hub|tab)|microsoft forms?( (applications?|apps?|portal))?|ms forms?|external applications?|department applications?)$/.test(label);
+}
 function modernNavigation(){
  if(!S?.user)return;
  const side=document.querySelector('.sidebar'),bar=document.querySelector('.topbar');if(!side||!bar)return;
- for(const b of side.querySelectorAll('.navbtn[data-action="nav"][data-id]')){if(['My Profile','My Files'].includes(b.dataset.id))b.remove()}
+ for(const b of side.querySelectorAll('.navbtn[data-action="nav"][data-id]')){if(['My Profile','My Files'].includes(b.dataset.id)||legacyApplicationTab(b.dataset.id)||legacyApplicationTab(b.textContent))b.remove()}
  const buttons=[...side.querySelectorAll('.navbtn[data-action="nav"][data-id]')];
  if(buttons.length&&!side.querySelector('.management-menu')){
   const originalGroups=new Map();
@@ -77,7 +81,7 @@ function modernNavigation(){
  }
  for(const b of side.querySelectorAll('.navbtn[data-action="nav"]')){b.classList.toggle('active',page===b.dataset.id);if(page===b.dataset.id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
  const mobileNames={Overview:'Dashboard',Roster:'Personnel','SOP Library':'Policies',Messages:'Inbox'};
- for(const b of document.querySelectorAll('.phone-tabs button')){const label=mobileNames[b.dataset.id]||(b.dataset.action==='mobile'?'Menu':b.textContent.trim());const count=b.dataset.id==='Messages'?b.textContent.match(/\(\d+\)/)?.[0]:null;b.textContent=label+(count?' '+count:'')}
+ for(const b of document.querySelectorAll('.phone-tabs button')){if(legacyApplicationTab(b.dataset.id)||legacyApplicationTab(b.textContent)){b.remove();continue;}const label=mobileNames[b.dataset.id]||(b.dataset.action==='mobile'?'Menu':b.textContent.trim());const count=b.dataset.id==='Messages'?b.textContent.match(/\(\d+\)/)?.[0]:null;b.textContent=label+(count?' '+count:'')}
  if(!bar.querySelector('.nav-breadcrumb')){const crumb=document.createElement('div');crumb.className='nav-breadcrumb';crumb.textContent=managementNames[page]||page;bar.prepend(crumb)}
  const wrapper=bar.querySelector('.discord-header-avatar');
  if(wrapper){
