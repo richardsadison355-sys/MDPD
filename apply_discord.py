@@ -102,6 +102,6 @@ s=re.sub(r'\b(esc|tag)\(((?:[A-Za-z_$][\w$]*\.)+(?:rank|author_rank|member_rank|
 # Concatenated personnel display labels in selection menus.
 s=re.sub(r"(\+\s*['\"] (?:·|/|—) ['\"]\s*\+\s*)((?:[A-Za-z_$][\w$]*\.)+rank)\b",r'\1mdpdRankLabel(\2)',s)
 p.write_text(s)
-p=Path('static/index.html');p.write_text(p.read_text().replace('/app.js?v=discord-banner-exception-15','/app.js?v=discord-rank-labels-16'))
+p=Path('static/index.html');p.write_text(p.read_text().replace('/app.js?v=discord-banner-exception-15','/app.js?v=discord-login-fix-17'))
 p=Path('static/style.css');p.write_text(p.read_text()+'\n.topbar .tag,.sidebar .tag{white-space:normal;overflow-wrap:anywhere}.discord-avatar-slot{min-width:0;flex-wrap:wrap}\n')
 p=Path('static/index.html');p.write_text(p.read_text().replace('/style.css?v=discord-banner-8','/style.css?v=discord-rank-labels-9'))
