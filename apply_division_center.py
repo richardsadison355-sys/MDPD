@@ -17,3 +17,10 @@ p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
 s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=division-access-levels-20')
 p.write_text(s)
+
+# Queue a private notice in the same transaction as a newly issued strike.
+p=Path('app.py');s=p.read_text()
+s=rep(s,'import division_center\n','import division_center\nimport division_strike_notice\n')
+s=rep(s,"            c.execute('INSERT INTO discipline(user_id,issuer_id,kind,reason,policy,corrective,issued,expires) VALUES(?,?,?,?,?,?,?,?)',(t['id'],u['id'],kind,reason,policy,corrective,issued,issued+DISCIPLINE_RETENTION))","            record=c.execute('INSERT INTO discipline(user_id,issuer_id,kind,reason,policy,corrective,issued,expires) VALUES(?,?,?,?,?,?,?,?)',(t['id'],u['id'],kind,reason,policy,corrective,issued,issued+DISCIPLINE_RETENTION))\n            if kind=='Strike':division_strike_notice.enqueue(c,record.lastrowid,t['id'])")
+s=rep(s,"threading.Thread(target=discipline_sweeper,daemon=True,name='discipline-retention').start();","threading.Thread(target=discipline_sweeper,daemon=True,name='discipline-retention').start(); threading.Thread(target=division_strike_notice.worker,args=(db,),daemon=True,name='division-strike-notice').start();")
+p.write_text(s)
