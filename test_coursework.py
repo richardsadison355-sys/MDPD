@@ -21,7 +21,7 @@ def deny(fn,status):
     else:raise AssertionError('Expected denial')
 deny(lambda:run('module-create',off,{'title':'Test','description':'Overview'}),403)
 m=run('module-create',cmd,{'title':'Test','description':'Overview'})['id']
-def create(kind,**extra):return run('item-create',cmd,{'module_id':m,'title':kind,'instructions':'Roleplay study materials','due':'2020-01-01T12:00:00+00:00','kind':kind,'points':100,**extra})['id']
+def create(kind,**extra):return run('item-create',cmd,{'module_id':m,'title':kind,'instructions':'Roleplay study materials','due':'2020-01-01T12:00:00+00:00','kind':kind,'points':100,'publication':'publish',**extra})['id']
 q=create('Quiz',questions=[{'prompt':'Policy question','options':['A','B','C','D'],'correct':0},{'prompt':'Second question','options':['A','B','C','D'],'correct':1}])
 assert 'questions' not in run('state',off,{})['items'][0]
 deny(lambda:run('quiz-start',off,{'item_id':q}),400)
@@ -49,3 +49,28 @@ deny(lambda:run('submit',off,{'item_id':web,'content':'javascript:alert(1)','cer
 run('submit',off,{'item_id':web,'content':'https://example.com/roleplay','certify':'yes'})
 txt=create('Text entry');run('submit',off,{'item_id':txt,'content':'Written coursework','certify':'yes'})
 print('Course modules, due dates, late status, private submissions, file permissions, links, command grading and forward-only quizzes passed.')
+
+draft=create('Text entry',publication='draft')
+assert draft not in [i['id'] for i in run('state',off,{})['items']]
+assert draft in [i['id'] for i in run('state',cmd,{})['items']]
+deny(lambda:run('publication',off,{'item_id':draft,'publication':'publish'}),403)
+deny(lambda:run('submit',off,{'item_id':draft,'content':'Hidden','certify':'yes'}),404)
+run('publication',cmd,{'item_id':draft,'publication':'publish'})
+assert draft in [i['id'] for i in run('state',off,{})['items']]
+run('publication',cmd,{'item_id':draft,'publication':'draft'})
+assert draft not in [i['id'] for i in run('state',off,{})['items']]
+run('publication',cmd,{'item_id':file,'publication':'draft'})
+assert rid not in [i['id'] for i in run('state',off,{})['mine']]
+deny(lambda:run('download',off,{'id':rid}),404)
+assert base64.b64decode(run('download',cmd,{'id':rid})['data'])==b'hello'
+run('publication',cmd,{'item_id':file,'publication':'publish'})
+assert rid in [i['id'] for i in run('state',off,{})['mine']]
+draft_q=create('Quiz',publication='draft',questions=[{'prompt':'Hidden quiz','options':['A','B','C','D'],'correct':0}])
+deny(lambda:run('quiz-start',off,{'item_id':draft_q,'quiz_warning':'yes'}),404)
+run('publication',cmd,{'item_id':draft_q,'publication':'publish'})
+assert run('quiz-start',off,{'item_id':draft_q,'quiz_warning':'yes'})['position']==0
+run('publication',cmd,{'item_id':draft_q,'publication':'draft'})
+deny(lambda:run('quiz-answer',off,{'item_id':draft_q,'position':0,'choice':'0','answer_confirm':'yes'}),404)
+run('publication',cmd,{'item_id':draft_q,'publication':'publish'})
+assert run('quiz-start',off,{'item_id':draft_q})['position']==0
+print('Draft publication visibility, direct submission and quiz denial, preserved files and attempts, Captain+ control passed.')

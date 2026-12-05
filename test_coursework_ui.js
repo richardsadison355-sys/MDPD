@@ -1,0 +1,10 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');const ctx={document:{addEventListener(){}},S:{user:{id:1},coursework:{eligible:true,command:true,modules:[{id:1,title:'Assignments',description:'Training'}],items:[{id:1,module_id:1,title:'Draft quiz',kind:'Quiz',due:'2027-01-01T00:00:00Z',points:20,published:0,instructions:'Study',count:20},{id:2,module_id:1,title:'Published task',kind:'Text entry',due:'2027-01-01T00:00:00Z',points:10,published:1,instructions:'Write a response'}],mine:[],queue:[],attempts:[]}},esc:String,brand:()=>'',heading:(a,b)=>a+' '+b,empty:String};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('coursework_ui.js','utf8'),ctx);
+let html=vm.runInContext('courseDashboard()',ctx);assert(html.includes('Search for Assignment')&&html.includes('data-course-publish="1"')&&html.includes('data-course-publish="2"')&&html.includes('＋ Assignment'));
+assert(vm.runInContext("courseCreateView('create')",ctx).includes('Save & Publish'));
+assert(vm.runInContext('courseOpen(1)',ctx).includes('Only Captain+'));
+ctx.S.coursework.command=false;ctx.S.coursework.items=ctx.S.coursework.items.filter(i=>i.published);
+html=vm.runInContext('courseDashboard()',ctx);assert(!html.includes('data-course-publish')&&!html.includes('Draft quiz')&&!html.includes('＋ Assignment'));
+assert(vm.runInContext('courseOpen(2)',ctx).includes('Submit Assignment'));
+assert(vm.runInContext('courseOpen(2,true)',ctx).includes('data-course-action="submit"'));
+console.log('Canvas-inspired assignment list, command publish controls and learner submission page tests passed.');

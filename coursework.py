@@ -12,6 +12,13 @@ def migrate(c):
     c.execute("""CREATE TABLE IF NOT EXISTS course_items(id INTEGER PRIMARY KEY AUTOINCREMENT,module_id INTEGER NOT NULL REFERENCES course_modules(id),title TEXT NOT NULL,instructions TEXT NOT NULL,kind TEXT NOT NULL,due TEXT NOT NULL,points INTEGER NOT NULL,questions TEXT NOT NULL DEFAULT '[]',author_id INTEGER NOT NULL REFERENCES users(id),created TEXT NOT NULL)""")
     c.execute("""CREATE TABLE IF NOT EXISTS course_submissions(id INTEGER PRIMARY KEY AUTOINCREMENT,item_id INTEGER NOT NULL REFERENCES course_items(id),user_id INTEGER NOT NULL REFERENCES users(id),author_name TEXT NOT NULL,content TEXT NOT NULL DEFAULT '',filename TEXT NOT NULL DEFAULT '',file_data BLOB,created TEXT NOT NULL,late INTEGER NOT NULL DEFAULT 0,score INTEGER,feedback TEXT NOT NULL DEFAULT '',reviewer TEXT NOT NULL DEFAULT '',graded TEXT NOT NULL DEFAULT '',UNIQUE(item_id,user_id))""")
     c.execute("""CREATE TABLE IF NOT EXISTS course_attempts(item_id INTEGER NOT NULL REFERENCES course_items(id),user_id INTEGER NOT NULL REFERENCES users(id),position INTEGER NOT NULL DEFAULT 0,answers TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(item_id,user_id))""")
+    cols={r[1] for r in c.execute('PRAGMA table_info(course_items)')}
+    if 'published' not in cols:
+        c.execute('ALTER TABLE course_items ADD COLUMN published INTEGER NOT NULL DEFAULT 1')
+    if 'available_from' not in cols:
+        c.execute("ALTER TABLE course_items ADD COLUMN available_from TEXT NOT NULL DEFAULT ''")
+    if 'available_until' not in cols:
+        c.execute("ALTER TABLE course_items ADD COLUMN available_until TEXT NOT NULL DEFAULT ''")
 def active(u):
     return bool(u and u.get('active',1) and not u.get('must_change') and not u.get('must_complete_profile'))
 def identity(u):
@@ -39,14 +46,14 @@ def parse_link(v,kind,require):
 def state(c,u,levels,rows):
     if not active(u):return {'eligible':False,'command':False,'modules':[],'items':[],'mine':[],'queue':[],'attempts':[]}
     cmd=command_clearance(u,levels)
-    modules=rows(c,'SELECT * FROM course_modules ORDER BY id')
-    items=rows(c,'SELECT * FROM course_items ORDER BY id')
+    modules=rows(c,'SELECT * FROM course_modules ORDER BY id' if cmd else 'SELECT * FROM course_modules WHERE id IN (SELECT module_id FROM course_items WHERE published=1) ORDER BY id')
+    items=rows(c,'SELECT * FROM course_items ORDER BY id' if cmd else 'SELECT * FROM course_items WHERE published=1 ORDER BY id')
     for item in items:
         q=json.loads(item.pop('questions'));item['count']=len(q)
     sql='SELECT id,item_id,user_id,author_name,content,filename,created,late,score,feedback,reviewer,graded FROM course_submissions'
-    mine=rows(c,sql+' WHERE user_id=? ORDER BY id DESC',(u['id'],))
+    mine=rows(c,sql+' WHERE user_id=?'+('' if cmd else ' AND item_id IN (SELECT id FROM course_items WHERE published=1)')+' ORDER BY id DESC',(u['id'],))
     queue=rows(c,sql+' ORDER BY id DESC') if cmd else []
-    attempts=[r[0] for r in c.execute('SELECT item_id FROM course_attempts WHERE user_id=?',(u['id'],))]
+    attempts=[r[0] for r in c.execute('SELECT item_id FROM course_attempts WHERE user_id=?'+('' if cmd else ' AND item_id IN (SELECT id FROM course_items WHERE published=1)'),(u['id'],))]
     return {'eligible':True,'command':cmd,'modules':modules,'items':items,'mine':mine,'queue':queue,'attempts':attempts}
 def item_for(c,d,require,one,integer):
     item=one(c,'SELECT * FROM course_items WHERE id=?',(integer(d,'item_id'),))
@@ -76,6 +83,12 @@ def mutate(action,c,u,d,levels,require,one,rows,integer,audit,now):
         title=text(d,'title',120,require);instructions=text(d,'instructions',10000,require)
         kind=d.get('kind');require(kind in KINDS,'Invalid submission type.',400)
         due=due_date(text(d,'due',50,require),require)
+        available_from=due_date(d['available_from'],require) if d.get('available_from') else ''
+        available_until=due_date(d['available_until'],require) if d.get('available_until') else ''
+        require(not available_from or available_from<=due,'Available from cannot be after due date.',400)
+        require(not available_until or available_until>=due,'Available until cannot be before due date.',400)
+        require(d.get('publication','draft') in ('draft','publish'),'Invalid publication status.',400)
+        published=int(d.get('publication')=='publish')
         points=integer(d,'points');require(1<=points<=1000,'Points must be 1–1000.',400)
         qs=[]
         if kind=='Quiz':
@@ -90,11 +103,20 @@ def mutate(action,c,u,d,levels,require,one,rows,integer,audit,now):
                 correct=q.get('correct')
                 require(type(correct) is int and 0<=correct<4,'Select the correct answer.',400)
                 qs.append({'prompt':prompt,'options':opts,'correct':correct})
-        rid=c.execute('INSERT INTO course_items(module_id,title,instructions,kind,due,points,questions,author_id,created) VALUES(?,?,?,?,?,?,?,?,?)',(mid,title,instructions,kind,due,points,json.dumps(qs,ensure_ascii=False),u['id'],now())).lastrowid
-        audit(c,u,'Course assignment published','Assignment '+str(rid));return {'id':rid}
+        rid=c.execute('INSERT INTO course_items(module_id,title,instructions,kind,due,points,questions,author_id,created,published,available_from,available_until) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(mid,title,instructions,kind,due,points,json.dumps(qs,ensure_ascii=False),u['id'],now(),published,available_from,available_until)).lastrowid
+        audit(c,u,'Course assignment published' if published else 'Course assignment draft saved','Assignment '+str(rid));return {'id':rid}
+    if action=='course-publication':
+        require(cmd,'Captain+ only.',403)
+        item=item_for(c,d,require,one,integer)
+        decision=d.get('publication')
+        require(decision in ('draft','publish'),'Invalid publication status.',400)
+        # Existing work is never deleted; unpublishing pauses active attempts.
+        c.execute('UPDATE course_items SET published=? WHERE id=?',(int(decision=='publish'),item['id']))
+        audit(c,u,'Course assignment '+('published' if decision=='publish' else 'unpublished'),'Assignment '+str(item['id']))
+        return {'id':item['id']}
     if action=='course-download':
-        r=one(c,'SELECT user_id,filename,file_data FROM course_submissions WHERE id=?',(integer(d,'id'),))
-        require(r and (r['user_id']==u['id'] or cmd),'File unavailable.',404)
+        r=one(c,'SELECT s.user_id,s.filename,s.file_data,i.published FROM course_submissions s JOIN course_items i ON i.id=s.item_id WHERE s.id=?',(integer(d,'id'),))
+        require(r and ((r['user_id']==u['id'] and r['published']) or cmd),'File unavailable.',404)
         require(r['file_data'] is not None,'No attached file.',404)
         return {'filename':r['filename'],'data':base64.b64encode(r['file_data']).decode('ascii')}
     if action=='course-grade':
@@ -108,6 +130,10 @@ def mutate(action,c,u,d,levels,require,one,rows,integer,audit,now):
         c.execute('UPDATE course_submissions SET score=?,feedback=?,reviewer=?,graded=? WHERE id=?',(score,feedback,identity(u),now(),r['id']))
         audit(c,u,'Course assignment graded','CW-'+str(r['id']));return {'id':r['id']}
     item=item_for(c,d,require,one,integer)
+    require(item['published'],'Assignment unavailable.',404)
+    current=datetime.now(timezone.utc)
+    require(not item['available_from'] or current>=datetime.fromisoformat(item['available_from']),'Assignment is not open yet.',409)
+    require(not item['available_until'] or current<=datetime.fromisoformat(item['available_until']),'Assignment is closed.',409)
     unsubmitted(c,u,item,require)
     if action=='course-submit':
         require(item['kind']!='Quiz','Use the quiz workflow.',400)
