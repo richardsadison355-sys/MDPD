@@ -24,11 +24,12 @@ with tempfile.TemporaryDirectory() as tmp:
         return d
     with app.db() as c:
         cadet=add(c,'testcadet','Cadet',0); probie=add(c,'testprobie','Probie',1); officer=add(c,'testofficer','Officer',2); other=add(c,'testother','Officer',2); chief=add(c,'testchief','Chief',7)
-        assert len(pr.TEMPLATES)==9
+        assert len(pr.TEMPLATES)==10
         for u in (cadet,probie):
             deny(lambda:h.mutate(c,u,'police-report-create',data('arrest'),{}),403)
             assert 'police_reports' not in h.state(c,u,{'csrf':'test'})
         for kind in pr.TEMPLATES:
+            if kind=='supervisor':continue
             result=h.mutate(c,officer,'police-report-create',data(kind),{})
             assert result['report_number'].startswith('RP-')
         deny(lambda:h.mutate(c,officer,'police-report-create',{'report_kind':'arrest'},{}),400)
@@ -40,10 +41,15 @@ with tempfile.TemporaryDirectory() as tmp:
         assert len(h.state(c,officer,{'csrf':'test'})['police_reports'])==9
         assert len(h.state(c,other,{'csrf':'test'})['police_reports'])==0
         assert len(h.state(c,chief,{'csrf':'test'})['police_reports'])==9
+        deny(lambda:h.mutate(c,officer,'police-report-create',data('supervisor'),{}),403)
         for r in pr.list_reports(c,chief,app.rows):
             read=h.mutate(c,chief,'police-report-read',{'id':r['id']},{})
             for _,fields in pr.TEMPLATES[r['kind']][1]:
                 for key,label,*types in fields:
                     if types==['sign']: assert read['fields'][key]!='forged' and 'testofficer' in read['fields'][key]
+        result=h.mutate(c,chief,'police-report-create',data('supervisor'),{})
+        rid=int(result['report_number'].split('-')[1])
+        record=h.mutate(c,chief,'police-report-read',{'id':rid},{})
+        assert record['fields']['supervisor_rank']=='Chief' and 'testchief' in record['fields']['signing']
     with app.db() as c: assert len(pr.list_reports(c,officer,app.rows))==9
     print('Police report tests passed: all nine templates, required fields, choices, rank access, privacy, command access, verified author, persistence.')

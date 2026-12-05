@@ -64,7 +64,7 @@ def review(c,u,d,levels,require,one,integer,audit,now,send):
     require(r['review_status']=='Pending Review' and str(r['review_version'])==str(d.get('version')),'Report changed; reopen it before reviewing.',409)
     decision=d.get('decision')
     require(decision in ('approve','return'),'Select a review decision.',400)
-    fields={f[0]:f[1] for _,fs in pr.TEMPLATES[r['kind']][1] for f in fs if len(f)<3 or f[2]!='sign'}
+    fields={f[0]:f[1] for _,fs in pr.TEMPLATES[r['kind']][1] for f in fs if len(f)<3 or f[2] not in ('sign','sign-rank')}
     note=text_value(d,'review_note',3000,require)
     corrections={}
     for key in d:
@@ -91,8 +91,9 @@ def resubmit(c,u,d,levels,require,one,integer,audit,now):
     r=checked_report(c,d,one,integer,require)
     require(r['author_id']==u['id'],'Only the original officer can resubmit this report.')
     require(r['review_status']=='Corrections Required' and str(r['review_version'])==str(d.get('version')),'Report changed or is not awaiting corrections.',409)
+    if r['kind']=='supervisor':require(pr.supervisor_allowed(u,levels),'Sergeant or higher is required.',403)
     values=pr.validate(r['kind'],d,u,require)
-    require(any(v!=json.loads(r['fields']).get(k) for k,v in values.items() if not any(f[0]==k and len(f)>2 and f[2]=='sign' for _,fs in pr.TEMPLATES[r['kind']][1] for f in fs)),'Make a correction before resubmitting.',400)
+    require(any(v!=json.loads(r['fields']).get(k) for k,v in values.items() if not any(f[0]==k and len(f)>2 and f[2] in ('sign','sign-rank') for _,fs in pr.TEMPLATES[r['kind']][1] for f in fs)),'Make a correction before resubmitting.',400)
     note=text_value(d,'revision_note',2000,require)
     save_event(c,r,u,'Resubmitted',note,{},now)
     c.execute("UPDATE police_reports SET fields=?,review_status='Pending Review',review_version=review_version+1 WHERE id=?",(json.dumps(values,ensure_ascii=False),r['id']))
