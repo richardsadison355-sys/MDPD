@@ -1,7 +1,7 @@
 function googleConnectionPanel(){
  const g=S.coursework?.google;if(!g)return '';
  const status=new URLSearchParams(location.search).get('google_status');
- return '<section class="card"><h3>Google Drive</h3>'+(status?'<p>'+esc(status==='connected'?'Google authorization successful.':'Google connection status: '+status)+'</p>':'')+'<p>Department Drive: '+(g.owner_ready?'Connected':'Awaiting Chief authorization')+'</p><p>Personnel account: '+esc(g.email||'Not linked')+'</p>'+(g.configured?'<a href="/api/google/link">Connect Google account</a> · <a href="/api/google/import">Authorize Drive file selection (optional)</a>':'<p>Google OAuth is not configured.</p>')+(g.admin?'<p><a href="/api/google/owner">Authorize department Google Drive</a></p>':'')+'</section>';
+ return '<section class="card"><h3>Google Drive</h3>'+(status?'<p>'+esc(status==='connected'?'Google authorization successful.':'Google connection status: '+status)+'</p>':'')+'<p>Department Drive: '+(g.owner_ready?'Connected':'Awaiting department authorization')+'</p><p>Personnel account: '+esc(g.email||'Not linked')+'</p>'+(g.configured?'<a href="/api/google/link">Connect Google account</a> · <a href="/api/google/import">Authorize Drive file selection (optional)</a>':'<p>Google OAuth is not configured.</p>')+(g.admin?'<p><a href="/api/google/owner">Authorize department Google Drive</a></p>':'')+'</section>';
 }
 function googleDocPanel(i){
  const g=S.coursework.google||{},doc=(g.docs||[]).find(x=>Number(x.item_id)===Number(i.id));

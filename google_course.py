@@ -58,6 +58,9 @@ def migrate(c):
     c.execute('CREATE TABLE IF NOT EXISTS google_course_docs(item_id INTEGER NOT NULL,user_id INTEGER NOT NULL,file_id TEXT NOT NULL UNIQUE,permission_id TEXT NOT NULL,email TEXT NOT NULL,locked INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(item_id,user_id))')
     c.execute('CREATE TABLE IF NOT EXISTS google_course_reviewers(file_id TEXT NOT NULL,user_id INTEGER NOT NULL,permission_id TEXT NOT NULL,PRIMARY KEY(file_id,user_id))')
     c.execute('CREATE TABLE IF NOT EXISTS google_course_seed(id INTEGER PRIMARY KEY CHECK(id=1),item_id INTEGER NOT NULL)')
+def seed_existing(c,now):
+    row=c.execute("SELECT id FROM users WHERE active=1 AND deleted=0 AND level>=5 AND rank IN ('Captain','Police Commander','Commander','Deputy Chief','Assistant Chief','Assistant Chief of Police','Chief','Chief of Police') ORDER BY level DESC,id LIMIT 1").fetchone()
+    if row:seed(c,{'id':row[0]},now)
 def seed(c,u,now):
     if c.execute('SELECT 1 FROM google_course_seed WHERE id=1').fetchone():return
     c.execute('INSERT OR IGNORE INTO google_course_seed SELECT 1,id FROM course_items WHERE kind=? AND title=? LIMIT 1',(KIND,TITLE))
@@ -66,7 +69,7 @@ def seed(c,u,now):
     mid=m[0] if m else c.execute('INSERT INTO course_modules(title,description,author_id,created) VALUES(?,?,?,?)',('Update','Divisional SOP training updates.',u['id'],now())).lastrowid
     i=c.execute('INSERT INTO course_items(module_id,title,instructions,kind,due,points,author_id,created,published,audience) VALUES(?,?,?,?,?,?,?,?,1,?)',(mid,TITLE,INSTRUCTIONS,KIND,'2026-12-27T04:59:00+00:00',100,u['id'],now(),'k9,swat')).lastrowid
     c.execute('INSERT INTO google_course_seed VALUES(1,?)',(i,))
-def admin(u,levels):return command_clearance(u,levels) and u.get('rank')=='Chief of Police'
+def admin(u,levels):return command_clearance(u,levels)
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()
 def redirect(h,status):return discord_auth.redirect(h,'/?google_status='+status)
 def start(h,c,u,s,levels,mode):
@@ -100,6 +103,9 @@ def callback(h,c,u,s,levels,one,audit):
         if flow['mode']=='owner':
             if not admin(u,levels) or email!=OWNER or not t.get('refresh_token'):raise GoogleError('Owner authorization denied.')
             c.execute('INSERT OR REPLACE INTO google_course_owner VALUES(1,?,?)',(email,seal(t['refresh_token'])))
+            existing=one(c,'SELECT * FROM google_course_links WHERE user_id=?',(u['id'],))
+            if not existing and not one(c,'SELECT user_id FROM google_course_links WHERE sub=? OR email=?',(sub,email)):
+                c.execute('INSERT INTO google_course_links(user_id,sub,email) VALUES(?,?,?)',(u['id'],sub,email))
         else:
             existing=one(c,'SELECT * FROM google_course_links WHERE user_id=?',(u['id'],))
             if existing and (existing['sub']!=sub or existing['email']!=email):raise GoogleError('Account already linked.')
@@ -120,7 +126,7 @@ def state(c,u,levels,one,rows):
     return {'configured':ready(),'owner_ready':bool(one(c,'SELECT id FROM google_course_owner WHERE id=1')),'admin':admin(u,levels),'email':link['email'] if link else '', 'import_ready':bool(link and link['refresh']),'docs':rows(c,'SELECT item_id,file_id,locked FROM google_course_docs WHERE user_id=?',(u['id'],))}
 def owner_token(c,one):
     owner=one(c,'SELECT * FROM google_course_owner WHERE id=1 AND email=?',(OWNER,))
-    if not owner:raise GoogleError('Chief must authorize the department Google account first.')
+    if not owner:raise GoogleError('An authorized Captain+ must connect the department Google account first.')
     return refresh(owner['refresh'])
 def file_url(fid):return 'https://docs.google.com/document/d/'+fid+'/edit'
 def perm(token,fid,role,email):
