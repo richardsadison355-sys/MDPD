@@ -84,3 +84,19 @@ for key in d.DIVISIONS:
         d.serve(response,None,{'id':1,'rank':'Captain','level':5},levels,'/api/division-pdf/'+key+'/'+kind+'.pdf',require)
         assert response.status==200 and response.wfile.getvalue().startswith(b'%PDF-')
 print('All ten divisional SOP and rank structure PDF endpoints passed.')
+
+# The directory and division-specific routes must not mix documents.
+for key in d.DIVISIONS:
+    response=Response()
+    d.serve_detail(response,None,{'id':1,'rank':'Captain','level':5},levels,'/api/division-list/'+key,require)
+    html=response.wfile.getvalue().decode()
+    assert response.status==200 and 'Division List' in html
+    assert '/api/division-pdf/'+key+'/division-sop.pdf' in html
+    assert '/api/division-pdf/'+key+'/rank-structure.pdf' in html
+    assert all('/api/division-pdf/'+other+'/' not in html for other in d.DIVISIONS if other!=key)
+with patch.object(d.discord_auth,'member',return_value={'roles':['3'],'user':{}}),patch.object(d.discord_auth,'rank_for',return_value='Officer'),patch.object(d.discord_auth,'role_catalog',return_value=rs):
+    d.serve_detail(Response(),DB(),person,levels,'/api/division-list/k9',require)
+    try:d.serve_detail(Response(),DB(),person,levels,'/api/division-list/swat',require)
+    except HTTPError as exc:assert exc.args[0]==403
+    else:raise AssertionError('Unauthorized division detail')
+print('Division List and individual division route isolation tests passed.')

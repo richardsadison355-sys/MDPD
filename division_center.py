@@ -108,24 +108,26 @@ def serve(handler,c,u,levels,path,require):
     handler.send_header('Content-Length',str(len(data)))
     handler.end_headers();handler.wfile.write(data)
 
-def render_center(data):
+def render_center(data,selected=None):
     roles=data['roles']
     groups=[]
     for div in data['divisions']:
+        if selected and div['id']!=selected:continue
         cards=[]
         for form in div['forms']:
             url='/api/division-pdf/'+div['id']+'/'+form['id']+'.pdf'
             cards.append('<article><span class="pdf">PDF</span><div><strong>'+escape(form['title'])+'</strong><p>'+('Read-only division reference' if form['id'] in division_access_docs.DOCUMENTS else 'Fillable PDF template')+'</p><a href="'+url+'" target="_blank" rel="noopener">Open / print</a> &nbsp; <a href="'+url+'" download>Download</a></div></article>')
-        groups.append('<section><div class="sectionhead"><h2>'+escape(div['name'])+'</h2><span class="authorized">Authorized</span></div><div class="grid">'+''.join(cards)+'</div></section>')
+        groups.append('<section><div class="sectionhead"><h2>'+escape(div['name'])+'</h2><span class="authorized">Authorized</span></div>'+('<p><a href="/api/division-list">Back to Division List</a></p>' if selected else '<p><a href="/api/division-list/'+div['id']+'">Open '+escape(div['name'])+'</a></p>')+'<div class="grid">'+''.join(cards)+'</div></section>')
     message='COMMAND CLEARANCE · Full access to all five divisions and division SOPs, rank structures and PDF forms.' if data.get('command') else ('Discord membership verified. Only your authorized divisions are shown.' if data['verified'] else 'Discord membership could not be verified. Link your account or contact Command Staff.')
     assigned=''.join('<li>'+escape(r['name'])+'</li>' for r in roles)
-    return '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Divisional Access Levels | MDPD</title><style>
+    return '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Division List | MDPD</title><style>
     *{box-sizing:border-box}body{margin:0;background:#f3f6f4;color:#183b29;font:15px/1.55 system-ui,-apple-system,sans-serif}header{background:#103b2b;color:#fff;padding:24px 5%;border-bottom:4px solid #d4af52}header p{color:#e5d8aa;letter-spacing:.06em;font-size:11px;font-weight:700;margin:0}h1{margin:7px 0;font-size:clamp(24px,5vw,36px)}header a{color:#fff}main{max-width:1100px;margin:24px auto;padding:0 16px}section,.notice{background:#fff;border:1px solid #d5dfd7;border-radius:12px;padding:18px;margin-bottom:16px}h2{font-size:20px;margin:0}.sectionhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.authorized{font-size:12px;color:#23573d}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}article{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid #d5dfd7;border-radius:9px}article p{font-size:13px;color:#52695c;margin:5px 0}.pdf{background:#e5eee7;font-size:11px;font-weight:700;padding:6px;border-radius:5px}a{color:#205b3c;font-weight:600}li{overflow-wrap:anywhere}footer{text-align:center;color:#52695c;font-size:12px;padding:20px}.notice p{margin:0 0 8px}
-    </style></head><body><header><p>ATLANTIC COAST RP · OFFICE OF COMMAND STAFF</p><h1>Divisional Access Levels</h1><a href="/">Back to personnel portal</a></header><main><div class="notice"><p>'''+escape(message)+'''</p>'''+('<details><summary>Verified Discord division roles</summary><ul>'+assigned+'</ul></details>' if roles else '')+('' if data['verified'] or data.get('command') else '<p><a href="/api/discord/link">Link Discord</a> · <a href="https://discord.gg/Qcabk5txbw">Join ACRP</a></p>')+'''</div>'''+(''.join(groups) or '<section><h2>No authorized division documents</h2><p>Request the appropriate Discord division role from Command Staff.</p></section>')+'''</main><footer>MDPD · Fictional roleplay documents only</footer></body></html>'''
-def serve_center(handler,c,u,levels,require):
+    </style></head><body><header><p>ATLANTIC COAST RP · OFFICE OF COMMAND STAFF</p><h1>Division List</h1><a href="/">Back to personnel portal</a></header><main><div class="notice"><p>'''+escape(message)+'''</p>'''+('<details><summary>Verified Discord division roles</summary><ul>'+assigned+'</ul></details>' if roles else '')+('' if data['verified'] or data.get('command') else '<p><a href="/api/discord/link">Link Discord</a> · <a href="https://discord.gg/Qcabk5txbw">Join ACRP</a></p>')+'''</div>'''+(''.join(groups) or '<section><h2>No authorized division documents</h2><p>Request the appropriate Discord division role from Command Staff.</p></section>')+'''</main><footer>MDPD · Fictional roleplay documents only</footer></body></html>'''
+def serve_center(handler,c,u,levels,require,selected=None):
     require(u,'Sign in required.',401)
     data=state(c,u,levels,fresh=True)
-    body=render_center(data).encode('utf-8')
+    if selected:require(selected in {x['id'] for x in data['divisions']},'Division access restricted.',403)
+    body=render_center(data,selected).encode('utf-8')
     handler.send_response(200)
     handler.send_header('Content-Type','text/html; charset=utf-8')
     handler.send_header('Cache-Control','private, no-store')
@@ -134,3 +136,9 @@ def serve_center(handler,c,u,levels,require):
     handler.send_header('Content-Length',str(len(body)))
     handler.end_headers()
     handler.wfile.write(body)
+
+def serve_detail(handler,c,u,levels,path,require):
+    require(u,'Sign in required.',401)
+    key=path.rsplit('/',1)[-1]
+    require(path=='/api/division-list/'+key and key in DIVISIONS,'Division not found.',404)
+    return serve_center(handler,c,u,levels,require,selected=key)
