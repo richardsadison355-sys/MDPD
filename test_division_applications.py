@@ -15,8 +15,18 @@ def one(c,s,args):
 def rows(c,s,args):return [dict(r) for r in c.execute(s,args)]
 for key in a.DIVISIONS:
     d={'division':key,'certify':'yes',**{k:'Example detailed response' for k,_ in a.WRITTEN},**{'q_'+k:str(correct) for k,_,_,correct in a.questions(key)}}
-    res=a.submit(c,off,d,levels,req,audit,now);rid=int(res['number'].split('-')[1])
-    assert one(c,'SELECT * FROM division_applications WHERE id=?',(rid,))['score']==10
+    assert len(a.questions(key))==20
+    res=a.start(c,off,d,levels,req)
+    for i,(_,_,_,correct) in enumerate(a.questions(key)):
+        assert res['position']==i and len(res['question'])==3
+        res=a.answer(c,off,{'division':key,'position':i,'choice':str(correct)},levels,req,audit,now)
+        if i==0:
+            try:a.answer(c,off,{'division':key,'position':0,'choice':'0'},levels,req,audit,now)
+            except ValueError as e:assert e.args==(409,)
+            else:raise AssertionError('Answer replay accepted')
+            assert a.start(c,off,{'division':key},levels,req)['position']==1
+    rid=int(res['number'].split('-')[1])
+    assert res['complete'] and one(c,'SELECT * FROM division_applications WHERE id=?',(rid,))['score']==20
     try:a.review(c,off,{'id':rid,'decision':'Approved','review_note':'Good'},levels,req,audit,now,one,lambda d,k:d[k])
     except ValueError as e:assert e.args==(403,)
     else:raise AssertionError('Unauthorized review')
@@ -26,5 +36,6 @@ assert not a.state(c,{'id':3,'rank':'Officer','level':2},levels,rows)['records']
 assert len(a.state(c,cmd,levels,rows)['review_queue'])==5
 assert not a.state(c,cmd,levels,rows)['records']
 assert not a.state(c,off,levels,rows)['review_queue']
-assert all(len(q)==3 for t in a.state(c,off,levels,rows)['templates'] for q in t['common']+t['specific'])
+assert all(not t['questions'] for t in a.state(c,off,levels,rows)['templates'])
+assert all(len(t['questions'])==20 and all(len(q)==3 for q in t['questions']) for t in a.state(c,cmd,levels,rows)['templates'])
 print('Five divisional applications, server grading, command review and applicant privacy tests passed.')
