@@ -44,7 +44,17 @@ with tempfile.TemporaryDirectory() as tmp:
         deny(lambda:h.mutate(c,officer,'police-report-resubmit',{**d,'id':rid,'version':'3'},{}),403)
         h.mutate(c,captain,'police-report-create',d,{})
         own=app.one(c,'SELECT id FROM police_reports WHERE author_id=?',(captain['id'],))['id']
-        deny(lambda:h.mutate(c,captain,'police-report-review',{'id':own,'version':'0','decision':'approve'},{}),403)
+        own_record=h.mutate(c,captain,'police-report-read',{'id':own},{})
+        assert own_record['review_status']=='Approved' and own_record['review_version']==1
+        assert own_record['review_history'][0]['action']=='Auto-approved by rank'
+        assert 'Captain' in own_record['review_history'][0]['actor_name']
+        deny(lambda:h.mutate(c,captain,'police-report-review',{'id':own,'version':'1','decision':'approve'},{}),403)
+        for rank in ('Captain','Police Commander','Deputy Chief','Assistant Chief of Police','Chief'):
+            assert review.pr.auto_approval_allowed({'rank':rank,'level':app.ROLE_LEVELS[rank]},app.ROLE_LEVELS)
+        for actor in (officer,lt,mismatched):
+            result=h.mutate(c,actor,'police-report-create',{**d,'review_status':'Approved','author_rank':'Chief'}, {})
+            assert result['review_status']=='Pending Review'
+        print('Captain+ automatic approval, audit history and forged-rank denial passed.')
         assert 'initial narrative' in app.one(c,'SELECT snapshot FROM police_report_reviews WHERE report_id=? AND version=1',(rid,))['snapshot']
     app.init()
     with app.db() as c: assert app.one(c,'SELECT review_status FROM police_reports WHERE id=?',(rid,))['review_status']=='Approved'

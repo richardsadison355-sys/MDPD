@@ -6,6 +6,9 @@ TEMPLATES=json.loads("{\"arrest\":[\"MDPD ARREST REPORT\",[[\"Location and time\
 TEMPLATES['supervisor']=["MDPD SUPERVISORY REPORT",[["Incident information",[["datetime","Incident date and time","datetime-local"],["location","Incident location"],["incident","Incident type"],["officers","Involved officers (names, ranks and callsigns)","area"]]],["Command decisions",[["decisions","Command decisions and authorizations","area"],["rationale","Reasoning and policy references","area"],["outcome","Outcome and follow-up","area"]]],["Report information",[["report","Supervisory narrative","area"],["cad_reference","Pulse CAD report ID or reference","optional"],["cad_summary","CAD report information (manually entered, not verified import)","optional-area"]]],["Supervisor certification",[["signing","Signing supervisor","sign"],["supervisor_rank","Rank of supervisor","sign-rank"]]]]]
 def supervisor_allowed(u,levels):
     return u.get('rank') in ('LT','Captain','Police Commander','Deputy Chief','Assistant Chief of Police','Chief') and u.get('level',-1)>=levels.get('LT',4) and levels.get(u['rank'],-1)>=levels.get('LT',4)
+def auto_approval_allowed(u,levels):
+    threshold=levels.get('Captain',5)
+    return supervisor_allowed(u,levels) and u['level']>=threshold and levels.get(u['rank'],-1)>=threshold
 CHOICES={'yn':['Y','N'],'yna':['Y','N','N/A']}
 def allowed(u,role_levels):
     return u['level']>=2 and role_levels.get(u['rank'],-1)>=2
@@ -51,7 +54,13 @@ def create(c,u,d,role_levels,require,audit,now):
     fields=validate(kind,d,u,require)
     rid=c.execute('INSERT INTO police_reports(kind,author_id,author_name,author_rank,author_callsign,fields,created) VALUES(?,?,?,?,?,?,?)',(kind,u['id'],u.get('display_name') or u['fivem'],u['rank'],u['callsign'],json.dumps(fields,ensure_ascii=False),now())).lastrowid
     audit(c,u,'Police report submitted','RP-'+str(rid)+' / '+kind)
-    return {'report_number':'RP-'+str(rid)}
+    approved=auto_approval_allowed(u,role_levels)
+    if approved:
+        identity=(u.get('display_name') or u['fivem'])+' / '+u['rank']+' / '+u['callsign']
+        c.execute("UPDATE police_reports SET review_status='Approved',review_version=1 WHERE id=?",(rid,))
+        c.execute('INSERT INTO police_report_reviews(report_id,version,action,actor_id,actor_name,note,corrections,snapshot,created) VALUES(?,?,?,?,?,?,?,?,?)',(rid,1,'Auto-approved by rank',u['id'],identity,'Captain+ submission policy; no independent reviewer required.','{}',json.dumps(fields,ensure_ascii=False),now()))
+        audit(c,u,'Police report auto-approved','RP-'+str(rid)+' / '+u['rank'])
+    return {'report_number':'RP-'+str(rid),'review_status':'Approved' if approved else 'Pending Review'}
 def read(c,u,d,role_levels,require,one,integer):
     require_access(u,role_levels,require)
     r=one(c,'SELECT * FROM police_reports WHERE id=?',(integer(d,'id'),))

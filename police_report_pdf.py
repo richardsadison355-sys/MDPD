@@ -33,7 +33,7 @@ def build(r):
                 pending.append(cell(l,v))
                 if len(pending)==3:flush()
         flush()
-    story.extend([Spacer(1,12),para('SIGNATURES',heading),table([[cell('Submitting officer (account verified)',r['author_name']+' / '+r['author_rank']+' / '+r['author_callsign']),cell('Approving supervisor',next((h['actor_name'] for h in r.get('review_history',[]) if h['action']=='Approved'),'Pending approval') if r.get('review_status')=='Approved' else 'Pending approval')]],[270,270])])
+    story.extend([Spacer(1,12),para('SIGNATURES',heading),table([[cell('Submitting officer (account verified)',r['author_name']+' / '+r['author_rank']+' / '+r['author_callsign']),cell('Approval / approving supervisor',next(((h['actor_name']+' (automatic by rank)' if h['action']=='Auto-approved by rank' else h['actor_name']) for h in r.get('review_history',[]) if h['action'] in ('Approved','Auto-approved by rank')),'Pending approval') if r.get('review_status')=='Approved' else 'Pending approval')]],[270,270])])
     def footer(c,d):
         c.setStrokeColor(line);c.line(36,40,576,40);c.setFont('Helvetica',8);c.drawString(36,28,'MDPD / ACRP ROLEPLAY RECORD');c.drawRightString(576,28,'RP-'+str(r['id'])+' | Page '+str(d.page))
     SimpleDocTemplate(out,pagesize=(612,792),leftMargin=36,rightMargin=36,topMargin=36,bottomMargin=54).build(story,onFirstPage=footer,onLaterPages=footer)
