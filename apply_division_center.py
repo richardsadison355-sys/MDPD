@@ -16,7 +16,7 @@ for name in ('Divisions','Division','Division Management','Divisional Access Lev
 s=rep(s," const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];"," const aliases=['Division List','Divisions','Division','Division Management','Divisional Access Levels','Division Document Center'];const matches=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')].filter(b=>aliases.includes(b.dataset.id));let b=matches.shift();if(!b){b=document.createElement('button');b.type='button';b.className='navbtn';side.append(b);}b.dataset.action='nav';b.dataset.id='Division List';b.textContent='Division List';for(const duplicate of matches)duplicate.remove();\n const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];")
 p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
-s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=division-applications-30')
+s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=private-division-forms-31')
 p.write_text(s)
 
 # Queue a private notice in the same transaction as a newly issued strike.
@@ -58,3 +58,14 @@ p.write_text(s)
 p=Path('static/style.css');p.write_text(p.read_text()+'''
 .division-application{max-width:920px;margin:16px auto;padding:24px}.division-application h3{background:#e5eee7;color:#103b2b;border-left:4px solid #b99a45;padding:12px;margin-top:24px}.division-question{border:1px solid #c9d6ce;border-radius:9px;margin:14px 0;padding:12px}.division-question legend{font-weight:600;padding:0 6px}.division-question label,.division-certify{display:flex;align-items:center;gap:10px;padding:9px}.division-question input,.division-certify input{width:auto;min-width:16px}.division-application textarea{width:100%;margin-bottom:14px}.division-application h4{margin-bottom:4px}
 ''')
+
+p=Path('app.py');s=p.read_text()
+s=rep(s,'import division_applications\n','import division_applications\nimport division_forms\n')
+s=rep(s,'        division_applications.migrate(c)','        division_applications.migrate(c)\n        division_forms.migrate(c)')
+s=rep(s,"        out['division_applications']=division_applications.state(c,u,ROLE_LEVELS,rows)","        out['division_applications']=division_applications.state(c,u,ROLE_LEVELS,rows)\n        out['division_forms']=division_forms.state(c,u,ROLE_LEVELS,rows,out['division_list'])")
+s=rep(s,"        if a=='division-application-submit':","        if a=='division-form-submit':\n            return division_forms.submit(c,u,d,ROLE_LEVELS,require,audit,now)\n        if a=='division-form-review':\n            return division_forms.review(c,u,d,ROLE_LEVELS,require,audit,now,one,integer)\n        if a=='division-application-submit':")
+p.write_text(s)
+p=Path('static/app.js');s=p.read_text()
+s=rep(s,"case 'Division List':return divisionCenterView();","case 'Divisional Application Review':return divisionApplicationReviewView();\ncase 'Form Review':return divisionFormReviewView();\ncase 'Division List':return divisionCenterView();")
+s=rep(s,"...(policeAccess()?[['Reports','Radio SOP','Quick Links']]:[]),['Division List']","...(policeAccess()?[['Reports','Radio SOP','Quick Links']]:[]),['Division List'],...(S.division_applications?.command?[['Divisional Application Review','Form Review']]:[])")
+p.write_text(s)

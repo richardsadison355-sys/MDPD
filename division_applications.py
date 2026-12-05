@@ -16,12 +16,13 @@ def eligible(u,levels):
     return bool(u and u.get('active',1) and not u.get('must_change') and not u.get('must_complete_profile') and u.get('level',-1)>=2 and levels.get(u.get('rank'),-1)>=2)
 def questions(key):return COMMON+SPECIFIC[key]
 def state(c,u,levels,rows):
-    if not eligible(u,levels):return {'eligible':False,'command':False,'templates':[],'records':[]}
+    if not eligible(u,levels):return {'eligible':False,'command':False,'templates':[],'records':[],'review_queue':[]}
     command=command_clearance(u,levels)
     templates=[{'id':k,'name':name,'common':[[q,p,a] for q,p,a,_ in COMMON],'specific':[[q,p,a] for q,p,a,_ in SPECIFIC[k]],'written':WRITTEN} for k,(name,_) in DIVISIONS.items()]
-    records=rows(c,'SELECT * FROM division_applications'+('' if command else ' WHERE user_id=?')+' ORDER BY id DESC',() if command else (u['id'],))
-    for rec in records:rec['answers']=json.loads(rec['answers'])
-    return {'eligible':True,'command':command,'templates':templates,'records':records}
+    records=rows(c,'SELECT * FROM division_applications WHERE user_id=? ORDER BY id DESC',(u['id'],))
+    queue=rows(c,'SELECT * FROM division_applications ORDER BY id DESC',()) if command else []
+    for rec in records+queue:rec['answers']=json.loads(rec['answers'])
+    return {'eligible':True,'command':command,'templates':templates,'records':records,'review_queue':queue}
 def submit(c,u,d,levels,require,audit,now):
     require(eligible(u,levels),'Officer+ account required.',403)
     key=d.get('division')

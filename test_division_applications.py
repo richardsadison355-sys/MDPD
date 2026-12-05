@@ -23,6 +23,8 @@ for key in a.DIVISIONS:
     a.review(c,cmd,{'id':rid,'decision':'Approved','review_note':'Good'},levels,req,audit,now,one,lambda d,k:d[k])
 assert len(a.state(c,off,levels,rows)['records'])==5
 assert not a.state(c,{'id':3,'rank':'Officer','level':2},levels,rows)['records']
-assert len(a.state(c,cmd,levels,rows)['records'])==5
+assert len(a.state(c,cmd,levels,rows)['review_queue'])==5
+assert not a.state(c,cmd,levels,rows)['records']
+assert not a.state(c,off,levels,rows)['review_queue']
 assert all(len(q)==3 for t in a.state(c,off,levels,rows)['templates'] for q in t['common']+t['specific'])
 print('Five divisional applications, server grading, command review and applicant privacy tests passed.')
