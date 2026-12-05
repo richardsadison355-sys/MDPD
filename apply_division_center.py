@@ -16,7 +16,7 @@ for name in ('Divisions','Division','Division Management','Divisional Access Lev
 s=rep(s," const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];"," const aliases=['Division List','Divisions','Division','Division Management','Divisional Access Levels','Division Document Center'];const matches=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')].filter(b=>aliases.includes(b.dataset.id));let b=matches.shift();if(!b){b=document.createElement('button');b.type='button';b.className='navbtn';side.append(b);}b.dataset.action='nav';b.dataset.id='Division List';b.textContent='Division List';for(const duplicate of matches)duplicate.remove();\n const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];")
 p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
-s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=division-menu-25')
+s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=cad-records-26')
 p.write_text(s)
 
 # Queue a private notice in the same transaction as a newly issued strike.
@@ -35,3 +35,7 @@ p=Path('static/app.js');s=p.read_text()
 anchor="...(policeAccess()?[['Reports']]:[])"
 s=rep(s,anchor,"...(policeAccess()?[['Reports']]:[]),['Division List']")
 p.write_text(s)
+
+p=Path('static/style.css');p.write_text(p.read_text()+'''
+#police-report-form .record-sheet{background:#e2e8ee;padding:10px;border:1px solid #aebbc8}#police-report-form .police-section{background:#eaf0f5;border:1px solid #b9c5d0;margin:8px 0}#police-report-form .police-section h3{background:linear-gradient(#fff,#c4d0dc);font-weight:500;color:#435568;padding:9px 12px}#police-report-form .formgrid{gap:10px;padding:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}#police-report-form .formgrid>div{border:0;padding:0}#police-report-form input,#police-report-form select,#police-report-form textarea{border:1px solid #aebbc8;background:#f8fafc;padding:7px;border-radius:0}#police-report-form textarea{min-height:160px;background:white}#police-report-form label{font-size:13px;color:#526273}#police-report-form .formgrid>div:has(textarea){grid-column:1/-1}
+''')

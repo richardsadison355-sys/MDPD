@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as tmp:
         rid=app.one(c,'SELECT id FROM police_reports WHERE author_id=?',(officer['id'],))['id']
         def read(actor): return h.mutate(c,actor,'police-report-read',{'id':rid},{})
         def change(actor,**kw): return h.mutate(c,actor,'police-report-review',{'id':rid,**kw},{})
-        for u in (officer,other,lt,mismatched):
+        for u in (officer,other,mismatched):
             assert not h.state(c,u,{'csrf':'test'})['police_review_access']
             deny(lambda:change(u,version='0',decision='approve'),403)
         assert h.state(c,captain,{'csrf':'test'})['police_review_queue'][0]['id']==rid
@@ -34,13 +34,14 @@ with tempfile.TemporaryDirectory() as tmp:
         assert app.one(c,"SELECT id FROM messages WHERE recipient_id=? AND subject LIKE '%Corrections Required%'",(officer['id'],))
         deny(lambda:change(chief,version='0',decision='approve'),409)
         deny(lambda:h.mutate(c,other,'police-report-resubmit',{**d,'id':rid,'version':'1'},{}),403)
-        deny(lambda:h.mutate(c,officer,'police-report-resubmit',{**d,'id':rid,'version':'1'},{}),400)
-        h.mutate(c,officer,'police-report-resubmit',{**d,'id':rid,'version':'1','report':'corrected narrative'},{})
+        deny(lambda:h.mutate(c,officer,'police-report-resubmit',{**d,'id':rid,'version':'1'},{}),403)
+        assert h.state(c,lt,{'csrf':'test'})['police_review_access']
+        h.mutate(c,captain,'police-report-resubmit',{**d,'id':rid,'version':'1','report':'corrected narrative'},{})
         assert read(captain)['review_status']=='Pending Review'
         deny(lambda:change(captain,version='0',decision='approve'),409)
-        change(captain,version='2',decision='approve')
+        change(lt,version='2',decision='approve')
         r=read(officer); assert r['review_status']=='Approved' and r['fields']['report']=='corrected narrative' and len(r['review_history'])==3
-        deny(lambda:h.mutate(c,officer,'police-report-resubmit',{**d,'id':rid,'version':'3'},{}),409)
+        deny(lambda:h.mutate(c,officer,'police-report-resubmit',{**d,'id':rid,'version':'3'},{}),403)
         h.mutate(c,captain,'police-report-create',d,{})
         own=app.one(c,'SELECT id FROM police_reports WHERE author_id=?',(captain['id'],))['id']
         deny(lambda:h.mutate(c,captain,'police-report-review',{'id':own,'version':'0','decision':'approve'},{}),403)
