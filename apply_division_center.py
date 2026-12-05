@@ -16,7 +16,7 @@ for name in ('Divisions','Division','Division Management','Divisional Access Lev
 s=rep(s," const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];"," const aliases=['Division List','Divisions','Division','Division Management','Divisional Access Levels','Division Document Center'];const matches=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')].filter(b=>aliases.includes(b.dataset.id));let b=matches.shift();if(!b){b=document.createElement('button');b.type='button';b.className='navbtn';side.append(b);}b.dataset.action='nav';b.dataset.id='Division List';b.textContent='Division List';for(const duplicate of matches)duplicate.remove();\n const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];")
 p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
-s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=record-sheet-24')
+s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=division-menu-25')
 p.write_text(s)
 
 # Queue a private notice in the same transaction as a newly issued strike.
@@ -29,3 +29,9 @@ p.write_text(s)
 p=Path('static/style.css');p.write_text(p.read_text()+'''
 .record-sheet{background:white;color:#20242a;border:1px solid #b7bbc1;padding:18px;margin:14px 0;font-family:Arial,sans-serif}.record-sheet-title{font-weight:800;font-size:20px;margin-bottom:12px}.record-sheet-meta{border-bottom:1px solid #b7bbc1;padding:8px 0}.record-sheet .police-section{border:0;border-radius:0;padding:0;margin:12px 0;background:white;color:#20242a;box-shadow:none}.record-sheet .police-section h3{background:#e5e7eb;color:#20242a;text-transform:uppercase;font-size:13px;padding:6px 9px;border-block:1px solid #b7bbc1;margin:0}.record-sheet-grid,.record-sheet .formgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}.record-sheet .police-value,.record-sheet .formgrid>div{padding:8px;border:1px solid #b7bbc1;margin:0;min-width:0}.record-sheet .police-value strong,.record-sheet label{font-size:11px;font-weight:500;color:#454951;display:block}.record-sheet .pre{white-space:pre-wrap;overflow-wrap:anywhere}.record-sheet .record-wide,.record-sheet .formgrid>div:has(textarea){grid-column:1/-1}.record-sheet input,.record-sheet textarea,.record-sheet select{background:white;color:#20242a;border:0;border-radius:0;box-shadow:none;width:100%;padding:6px 0}.record-sheet input:focus,.record-sheet textarea:focus,.record-sheet select:focus{outline:2px solid #52745e}.record-sheet textarea{min-height:100px}@media(max-width:650px){.record-sheet-grid,.record-sheet .formgrid{grid-template-columns:1fr}.record-sheet{padding:8px}}
 ''')
+
+# Always include the directory in the original sidebar, before enhancement.
+p=Path('static/app.js');s=p.read_text()
+anchor="...(policeAccess()?[['Reports']]:[])"
+s=rep(s,anchor,"...(policeAccess()?[['Reports']]:[]),['Division List']")
+p.write_text(s)
