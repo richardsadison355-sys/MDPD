@@ -14,14 +14,20 @@ def one(c,s,args):
     r=c.execute(s,args).fetchone();return dict(r) if r else None
 def rows(c,s,args):return [dict(r) for r in c.execute(s,args)]
 for key in a.DIVISIONS:
-    d={'division':key,'certify':'yes',**{k:'Example detailed response' for k,_ in a.WRITTEN},**{'q_'+k:str(correct) for k,_,_,correct in a.questions(key)}}
+    d={'division':key,'certify':'yes','quiz_warning':'yes',**{k:'Example detailed response' for k,_ in a.WRITTEN},**{'q_'+k:str(correct) for k,_,_,correct in a.questions(key)}}
     assert len(a.questions(key))==20
+    try:a.start(c,off,{**d,'quiz_warning':''},levels,req)
+    except ValueError as e:assert e.args==(400,)
+    else:raise AssertionError('Quiz warning bypassed')
     res=a.start(c,off,d,levels,req)
+    try:a.answer(c,off,{'division':key,'position':0,'choice':'0'},levels,req,audit,now)
+    except ValueError as e:assert e.args==(400,)
+    else:raise AssertionError('Answer confirmation bypassed')
     for i,(_,_,_,correct) in enumerate(a.questions(key)):
         assert res['position']==i and len(res['question'])==3
-        res=a.answer(c,off,{'division':key,'position':i,'choice':str(correct)},levels,req,audit,now)
+        res=a.answer(c,off,{'division':key,'position':i,'choice':str(correct),'answer_confirm':'yes'},levels,req,audit,now)
         if i==0:
-            try:a.answer(c,off,{'division':key,'position':0,'choice':'0'},levels,req,audit,now)
+            try:a.answer(c,off,{'division':key,'position':0,'choice':'0','answer_confirm':'yes'},levels,req,audit,now)
             except ValueError as e:assert e.args==(409,)
             else:raise AssertionError('Answer replay accepted')
             assert a.start(c,off,{'division':key},levels,req)['position']==1

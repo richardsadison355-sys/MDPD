@@ -26,3 +26,10 @@ for(const key of ['k9','air-marine','swat','traffic','fto']){
 ctx.S={division_list:{eligible:false,catalog:[],divisions:[]},division_applications:{eligible:false,templates:[]}};
 assert(vm.runInContext('divisionCenterView()',ctx).includes('Officer rank or higher'));
 console.log('Five visible recruitment tiles for unassigned Officer+ and lower-rank denial passed.');
+
+ctx.S={user:{id:1,display_name:'Officer Test',rank:'Officer',callsign:'1L-1'},division_list:{divisions:[]},division_applications:{eligible:true,templates:[{id:'k9',name:'K9',written:[['motivation','Motivation'],['professionalism','Professionalism']],study:[['Handler qualifications','Study content']]}],records:[]}};
+const writtenForm=vm.runInContext("divisionApplicationForm('k9')",ctx);
+assert(writtenForm.includes('data-written-page="1"')&&writtenForm.includes('data-written-page="2" hidden')&&writtenForm.includes('data-written-page="3" hidden')&&writtenForm.includes('name="quiz_warning"')&&writtenForm.includes('Study content'));
+const quizPage=vm.runInContext("divisionQuizPage({division:'k9',position:0,total:20,question:['a','Question',['A','B','C']]})",ctx);
+assert(quizPage.includes('name="answer_confirm"')&&quizPage.includes('data-quiz-eliminate')&&!quizPage.includes('data-written-next'));
+console.log('Two written steps, quiz warning, study guide, answer confirmation and elimination controls render correctly.');
