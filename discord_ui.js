@@ -32,6 +32,7 @@ async function prepareProfileAvatar(file){
 const managementNavigation=[
  ['Workspace',[['Overview','Dashboard'],['Messages','Inbox']]],
  ['Personnel',[['Roster','Personnel Directory'],['Attendance','Attendance'],['Activity','Activity Records'],['Leave Requests','Leave Requests'],['LOA Requests','Leave Requests'],['Promotions','Promotion Requests'],['Promotion Requests','Promotion Requests'],['Training Scores','Training Records']]],
+ ['Personnel / Unit',[['Ride Along','Ride Along'],['Activity Log','Activity Log'],['Activity Log Review','Activity Log Review']]],
  ['Police Operations',[['Division List','Division List'],['Reports','Police Reports'],['Report Review','Report Review'],['Radio SOP','Radio Procedures'],['SOP Library','Policy Library']]],
  ['Training & Development',[['Evaluation Writing','Field Training Evaluations'],['Training SOP','Training Handbook']]],
  ['Administration',[['Administration','Account Management'],['Divisional Application Review','Divisional Application Review'],['Form Review','Form Review'],['Disciplinary Management','Disciplinary Records'],['Access Requests','Access Requests'],['Discord Integration','Discord Management'],['Audit Logs','Audit Logs']]]
