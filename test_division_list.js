@@ -7,3 +7,12 @@ assert(locked.includes('Apply to this division')&&!locked.includes('/api/divisio
 ctx.S.division_applications.records=[{id:1,division:'k9',status:'Pending Review'}];
 assert(!vm.runInContext("divisionDetailView('k9')",ctx).includes('Apply to this division'));
 console.log('Application-only division tiles and pending-state tests passed.');
+
+ctx.brand=()=>'<div class="brand">MDPD logo</div>';ctx.empty=String;
+ctx.S={user:{id:1,display_name:'Captain Test',rank:'Captain',callsign:'1L-1'},division_list:{command:true,divisions:[{id:'k9',name:'K9',forms:[],sop_sections:[]}]},division_applications:{eligible:true,command:true,templates:[{id:'k9',name:'K9',written:[['motivation','Motivation']],common:[['a','Question',['A','B','C']]],specific:[]}],records:[]}};
+assert(vm.runInContext("divisionDetailView('k9')",ctx).includes('Divisional Application'));
+const preview=vm.runInContext("divisionApplicationForm('k9')",ctx);
+assert(preview.includes('MDPD logo')&&preview.includes('recruitment-fields" disabled')&&!preview.includes('data-endpoint="division-application-submit"'));
+ctx.S.division_list={divisions:[]};ctx.S.division_applications.command=false;
+assert(vm.runInContext("divisionApplicationForm('k9')",ctx).includes('data-endpoint="division-application-submit"'));
+console.log('Captain+ branded application preview and applicant submission tests passed.');
