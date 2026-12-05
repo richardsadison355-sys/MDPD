@@ -52,7 +52,7 @@ for rank in ('Captain','Police Commander','Deputy Chief','Assistant Chief of Pol
     d.serve_center(response,None,command,levels,require)
     html=response.wfile.getvalue().decode()
     assert response.status==200 and 'COMMAND CLEARANCE' in html
-    assert html.count('Fillable PDF template')==35
+    assert html.count('Fillable PDF template')==35 and html.count('Read-only division reference')==10
     for key in d.DIVISIONS:
         response=Response()
         d.serve(response,None,command,levels,'/api/division-pdf/'+key+'/application.pdf',require)
@@ -76,3 +76,11 @@ for path in ('/api/division-pdf/swat/application.pdf','/api/division-pdf/k9/appl
     except HTTPError as exc:assert exc.args[0]==401
     else:raise AssertionError('Unauthenticated PDF access')
 print('Captain+ command clearance, all five division PDF endpoints, non-command isolation and logged-out denial passed.')
+
+from division_access_docs import DOCUMENTS
+for key in d.DIVISIONS:
+    for kind in DOCUMENTS:
+        response=Response()
+        d.serve(response,None,{'id':1,'rank':'Captain','level':5},levels,'/api/division-pdf/'+key+'/'+kind+'.pdf',require)
+        assert response.status==200 and response.wfile.getvalue().startswith(b'%PDF-')
+print('All ten divisional SOP and rank structure PDF endpoints passed.')
