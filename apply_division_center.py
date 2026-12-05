@@ -15,7 +15,7 @@ for name in ('Divisions','Division','Division Management'):
 s=rep(s," const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];"," if(!side.querySelector('[data-id=\"Divisional Access Levels\"]')){const b=document.createElement('button');b.type='button';b.className='navbtn';b.dataset.action='nav';b.dataset.id='Divisional Access Levels';b.textContent='Divisional Access Levels';const existing=side.querySelector('.navbtn[data-id=\"Divisions\"],.navbtn[data-id=\"Division\"],.navbtn[data-id=\"Division Management\"]');if(existing)existing.replaceWith(b);else side.append(b);}\n const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];")
 p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
-s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=supervisor-reports-21')
+s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=supervisor-lt-clearance-22')
 p.write_text(s)
 
 # Queue a private notice in the same transaction as a newly issued strike.

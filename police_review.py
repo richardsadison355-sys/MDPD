@@ -39,6 +39,7 @@ def read(c,u,d,levels,require,one,rows,integer):
     pr.require_access(u,levels,require)
     r=one(c,'SELECT * FROM police_reports WHERE id=?',(integer(d,'id'),))
     require(r and (r['author_id']==u['id'] or allowed(u,levels) or u['level']>=6),'Report not found or access restricted.',404)
+    require(r['kind']!='supervisor' or pr.supervisor_allowed(u,levels),'Report not found or access restricted.',404)
     r['fields']=json.loads(r['fields'])
     r['review_history']=history(c,r['id'],rows)
     return r
@@ -91,7 +92,7 @@ def resubmit(c,u,d,levels,require,one,integer,audit,now):
     r=checked_report(c,d,one,integer,require)
     require(r['author_id']==u['id'],'Only the original officer can resubmit this report.')
     require(r['review_status']=='Corrections Required' and str(r['review_version'])==str(d.get('version')),'Report changed or is not awaiting corrections.',409)
-    if r['kind']=='supervisor':require(pr.supervisor_allowed(u,levels),'Sergeant or higher is required.',403)
+    if r['kind']=='supervisor':require(pr.supervisor_allowed(u,levels),'Lieutenant or higher is required.',403)
     values=pr.validate(r['kind'],d,u,require)
     require(any(v!=json.loads(r['fields']).get(k) for k,v in values.items() if not any(f[0]==k and len(f)>2 and f[2] in ('sign','sign-rank') for _,fs in pr.TEMPLATES[r['kind']][1] for f in fs)),'Make a correction before resubmitting.',400)
     note=text_value(d,'revision_note',2000,require)

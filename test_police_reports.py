@@ -51,5 +51,16 @@ with tempfile.TemporaryDirectory() as tmp:
         rid=int(result['report_number'].split('-')[1])
         record=h.mutate(c,chief,'police-report-read',{'id':rid},{})
         assert record['fields']['supervisor_rank']=='Chief' and 'testchief' in record['fields']['signing']
+        lt=add(c,'testlt','LT',4); sergeant=add(c,'testsarge','Sergeant',app.ROLE_LEVELS['Sergeant'])
+        deny(lambda:h.mutate(c,sergeant,'police-report-create',data('supervisor'),{}),403)
+        spoof=dict(sergeant);spoof['level']=7
+        deny(lambda:h.mutate(c,spoof,'police-report-create',data('supervisor'),{}),403)
+        result=h.mutate(c,lt,'police-report-create',data('supervisor'),{})
+        lrid=int(result['report_number'].split('-')[1])
+        assert h.mutate(c,lt,'police-report-read',{'id':lrid},{})['fields']['supervisor_rank']=='LT'
+        demoted=dict(lt);demoted['rank']='Sergeant';demoted['level']=app.ROLE_LEVELS['Sergeant']
+        assert all(r['kind']!='supervisor' for r in h.state(c,demoted,{'csrf':'test'})['police_reports'])
+        deny(lambda:h.mutate(c,demoted,'police-report-read',{'id':lrid},{}),404)
+        print('Lieutenant+ supervisory creation, Sergeant denial, spoofed-level denial and demoted-account visibility tests passed.')
     with app.db() as c: assert len(pr.list_reports(c,officer,app.rows))==9
     print('Police report tests passed: all nine templates, required fields, choices, rank access, privacy, command access, verified author, persistence.')

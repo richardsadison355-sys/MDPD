@@ -5,7 +5,7 @@ def rep(s,a,b):
 p=Path('app.py');s=p.read_text()
 s=rep(s,'import police_reports','import police_reports\nimport police_review')
 s=rep(s,"        if 'deleted' not in", "        police_review.migrate(c)\n        if 'deleted' not in")
-s=rep(s,"            out['police_reports']=police_reports.list_reports(c,u,rows)","            out['police_reports']=police_reports.list_reports(c,u,rows)\n        out['police_review_access']=police_review.allowed(u,ROLE_LEVELS)\n        if out['police_review_access']: out['police_review_queue']=police_review.queue(c,rows)")
+s=rep(s,"            out['police_reports']=police_reports.list_reports(c,u,rows)","            out['police_reports']=[r for r in police_reports.list_reports(c,u,rows) if r['kind']!='supervisor' or police_reports.supervisor_allowed(u,ROLE_LEVELS)]\n        out['police_review_access']=police_review.allowed(u,ROLE_LEVELS)\n        if out['police_review_access']: out['police_review_queue']=police_review.queue(c,rows)")
 s=rep(s,"            return police_reports.read(c,u,d,ROLE_LEVELS,require,one,integer)",'''            return police_review.read(c,u,d,ROLE_LEVELS,require,one,rows,integer)
         if a=='police-report-review':
             return police_review.review(c,u,d,ROLE_LEVELS,require,one,integer,audit,now,send)
