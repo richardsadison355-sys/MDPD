@@ -16,3 +16,13 @@ assert(preview.includes('MDPD logo')&&preview.includes('recruitment-fields" disa
 ctx.S.division_list={divisions:[]};ctx.S.division_applications.command=false;
 assert(vm.runInContext("divisionApplicationForm('k9')",ctx).includes('data-recruitment-step="start"'));
 console.log('Captain+ branded application preview and applicant submission tests passed.');
+
+ctx.S={division_list:{eligible:true,catalog:['k9','air-marine','swat','traffic','fto'].map(id=>({id,name:id})),divisions:[]},division_applications:{eligible:true,templates:['k9','air-marine','swat','traffic','fto'].map(id=>({id,name:id})),records:[]}};
+assert.equal((vm.runInContext('divisionCenterView()',ctx).match(/data-division-open=/g)||[]).length,5);
+for(const key of ['k9','air-marine','swat','traffic','fto']){
+ const detail=vm.runInContext("divisionDetailView("+JSON.stringify(key)+")",ctx);
+ assert(detail.includes('Apply to this division')&&!detail.includes('/api/division-pdf/')&&!detail.includes('data-form-open'));
+}
+ctx.S={division_list:{eligible:false,catalog:[],divisions:[]},division_applications:{eligible:false,templates:[]}};
+assert(vm.runInContext('divisionCenterView()',ctx).includes('Officer rank or higher'));
+console.log('Five visible recruitment tiles for unassigned Officer+ and lower-rank denial passed.');

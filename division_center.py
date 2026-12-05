@@ -49,13 +49,17 @@ def command_clearance(u,levels):
     return bool(u and not u.get('must_change') and not u.get('must_complete_profile')
                 and u.get('active',1) and u.get('level',-1)>=levels.get('Captain',5)
                 and levels.get(u.get('rank'),-1)>=levels.get('Captain',5))
+def recruitment_eligible(u,levels):
+    minimum=levels.get('Officer',2)
+    return bool(u and u.get('active',1) and not u.get('must_change') and not u.get('must_complete_profile')
+                and u.get('level',-1)>=minimum and levels.get(u.get('rank'),-1)>=minimum)
 def approved_divisions(c,u):
     # Acceptance is account-specific. Never accept a client-supplied status.
     return [r[0] for r in c.execute("SELECT DISTINCT division FROM division_applications WHERE user_id=? AND status='Approved'",(u['id'],)).fetchall() if r[0] in DIVISIONS]
 def access(c,u,levels,fresh=False):
     if not u or u.get('must_change') or u.get('must_complete_profile') or not u.get('active',1):return [],[],False
     if command_clearance(u,levels):return list(DIVISIONS),[],False
-    if u.get('level',-1)<2 or levels.get(u.get('rank'),-1)<2:return [],[],False
+    if not recruitment_eligible(u,levels):return [],[],False
     accepted=approved_divisions(c,u)
     link=c.execute('SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],)).fetchone()
     if not link:return accepted,[],False
@@ -64,7 +68,7 @@ def access(c,u,levels,fresh=False):
         if member.get('user',{}).get('bot'):return [],[],False
         rank=discord_auth.rank_for(member,levels,c)
         capped=discord_auth.cap_user(u,rank,levels)
-        if capped.get('level',-1)<2:return [],[],False
+        if not recruitment_eligible(capped,levels):return [],[],False
         _,roles=match_roles(discord_auth.role_catalog(fresh=fresh),member['roles'])
         return accepted,roles,True
     except discord_auth.DiscordError:
@@ -72,7 +76,7 @@ def access(c,u,levels,fresh=False):
 def state(c,u,levels,fresh=False):
     person=dict(u) if u else {}
     allowed,roles,verified=access(c,person,levels,fresh=fresh)
-    return {'command':command_clearance(person,levels),'verified':verified,'roles':roles,'divisions':[{'id':key,'name':DIVISIONS[key][0],'sop_sections': [division_access_docs.POLICIES[key]]+division_access_docs.EXTRA[key], 'forms':[{'id':k,'title':v[0]} for k,v in FORMS.items()]+[{'id':k,'title':v} for k,v in division_access_docs.DOCUMENTS.items()]} for key in allowed]}
+    return {'eligible':recruitment_eligible(person,levels),'catalog':[{'id':key,'name':v[0]} for key,v in DIVISIONS.items()] if recruitment_eligible(person,levels) else [],'command':command_clearance(person,levels),'verified':verified,'roles':roles,'divisions':[{'id':key,'name':DIVISIONS[key][0],'sop_sections': [division_access_docs.POLICIES[key]]+division_access_docs.EXTRA[key], 'forms':[{'id':k,'title':v[0]} for k,v in FORMS.items()]+[{'id':k,'title':v} for k,v in division_access_docs.DOCUMENTS.items()]} for key in allowed]}
 def pdf(key,form):
     division=DIVISIONS[key][0]
     title,fields=FORMS[form]

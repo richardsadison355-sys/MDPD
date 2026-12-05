@@ -16,7 +16,7 @@ for name in ('Divisions','Division','Division Management','Divisional Access Lev
 s=rep(s," const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];"," const aliases=['Division List','Divisions','Division','Division Management','Divisional Access Levels','Division Document Center'];const matches=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')].filter(b=>aliases.includes(b.dataset.id));let b=matches.shift();if(!b){b=document.createElement('button');b.type='button';b.className='navbtn';side.append(b);}b.dataset.action='nav';b.dataset.id='Division List';b.textContent='Division List';for(const duplicate of matches)duplicate.remove();\n const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];")
 p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
-s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=no-legacy-applications-36')
+s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=officer-division-catalog-37')
 p.write_text(s)
 
 # Queue a private notice in the same transaction as a newly issued strike.
@@ -96,4 +96,9 @@ p=Path('static/app.js');s=p.read_text()
 import re
 legacy=re.compile(r"case\s+(['\"])(?:Applications?|Application (?:Center|Centre|Forms?|Portal|Hub)|Microsoft Forms?|Department Applications?)\1\s*:",re.I)
 s=legacy.sub(lambda m:m.group(0)+"return heading('Applications','Legacy Microsoft Forms applications have been retired.')+'<section class=\"card\"><p>Open Division List to apply directly through the MDPD portal.</p><button type=\"button\" data-action=\"nav\" data-id=\"Division List\">Open Division List</button></section>';",s)
+p.write_text(s)
+
+p=Path('static/app.js');s=p.read_text()
+s=rep(s,"['Division List'],...(S.division_applications?.command?", "...(S.division_list?.eligible||S.division_list?.command?[['Division List']]:[]),...(S.division_applications?.command?")
+s=rep(s,"let b=matches.shift();if(!b){b=document.createElement('button');b.type='button';b.className='navbtn';side.append(b);}b.dataset.action='nav';b.dataset.id='Division List';b.textContent='Division List';for(const duplicate of matches)duplicate.remove();","if(S.division_list?.eligible||S.division_list?.command){let b=matches.shift();if(!b){b=document.createElement('button');b.type='button';b.className='navbtn';side.append(b);}b.dataset.action='nav';b.dataset.id='Division List';b.textContent='Division List';}for(const duplicate of matches)duplicate.remove();")
 p.write_text(s)

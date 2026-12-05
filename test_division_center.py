@@ -124,3 +124,16 @@ try:d.serve(Response(),c,person,levels,'/api/division-pdf/swat/division-sop.pdf'
 except HTTPError as exc:assert exc.args[0]==403
 else:raise AssertionError('Cross-division PDF access')
 print('Pending, approved, cross-account and cross-division application gates passed.')
+
+# Recruitment catalog contains all five names but never protected resources.
+all_ranks={'Cadet':0,'Probie':1,'Officer':2,'Senior Police Officer':2,'Police Corporal':3,'Sergeant':3,'LT':4,'Captain':5,'Police Commander':5,'Deputy Chief':6,'Assistant Chief of Police':6,'Chief':7}
+for rank,level in all_ranks.items():
+    u={'id':2,'rank':rank,'level':level}
+    result=d.state(c,u,all_ranks)
+    assert result['eligible']==(level>=2)
+    assert len(result['catalog'])==(5 if level>=2 else 0)
+    assert len(result['divisions'])==(5 if level>=5 else 0)
+    assert all(set(x)=={'id','name'} for x in result['catalog'])
+assert not d.state(c,{'id':2,'rank':'Probie','level':7},all_ranks)['catalog']
+assert not d.state(c,{'id':2,'rank':'Officer','level':1},all_ranks)['catalog']
+print('All Officer+ ranks have five recruitment tiles without approval or Discord division roles; protected documents remain restricted.')

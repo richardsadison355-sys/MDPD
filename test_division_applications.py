@@ -39,3 +39,11 @@ assert not a.state(c,off,levels,rows)['review_queue']
 assert all(not t['questions'] for t in a.state(c,off,levels,rows)['templates'])
 assert all(len(t['questions'])==20 and all(len(q)==3 for q in t['questions']) for t in a.state(c,cmd,levels,rows)['templates'])
 print('Five divisional applications, server grading, command review and applicant privacy tests passed.')
+
+for rank,level in {'Officer':2,'Senior Police Officer':2,'Police Corporal':3,'Sergeant':3,'LT':4}.items():
+    rank_levels={**levels,rank:level}
+    fresh={'id':3,'rank':rank,'level':level}
+    state=a.state(c,fresh,rank_levels,rows)
+    assert state['eligible'] and len(state['templates'])==5 and not state['review_queue']
+assert not a.state(c,{'id':3,'rank':'Cadet','level':7},levels,rows)['eligible']
+print('Officer+ recruitment templates verified for all non-command ranks.')

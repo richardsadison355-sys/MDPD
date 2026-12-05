@@ -1,9 +1,11 @@
 function divisionCatalog(){
- const unlocked=S?.division_list?.divisions||[], templates=S?.division_applications?.templates||[];
- return [...new Map([...templates,...unlocked].map(x=>[x.id,x])).values()];
+ const d=S?.division_list,a=S?.division_applications;
+ const unlocked=d?.divisions||[], catalog=d?.catalog||a?.templates||[];
+ return [...new Map([...catalog,...unlocked].map(x=>[x.id,x])).values()];
 }
 function divisionCenterView(){
  const d=S?.division_list;
+ if(d?.eligible===false&&!d.command)return heading('Division List','Officer rank or higher required')+'<section class="card"><p>Reach Officer rank to apply for a division.</p></section>';
  const cards=divisionCatalog().map(x=>{
   const unlocked=(d?.divisions||[]).some(y=>y.id===x.id);
   const record=(S?.division_applications?.records||[]).find(r=>r.division===x.id);
@@ -14,7 +16,7 @@ function divisionCenterView(){
 function divisionDetailView(id){
  const x=(S?.division_list?.divisions||[]).find(v=>v.id===id);
  if(!x){
-  const t=S?.division_applications?.templates?.find(v=>v.id===id);
+  const t=S?.division_applications?.eligible&&S.division_applications.templates?.find(v=>v.id===id);
   if(!t)return '<p>Division access restricted.</p>';
   const records=(S.division_applications.records||[]).filter(r=>r.division===id);
   const pending=records.some(r=>r.status==='Pending Review'),approved=records.some(r=>r.status==='Approved');
