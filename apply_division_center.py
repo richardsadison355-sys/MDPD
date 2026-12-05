@@ -16,7 +16,7 @@ for name in ('Divisions','Division','Division Management','Divisional Access Lev
 s=rep(s," const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];"," const aliases=['Division List','Divisions','Division','Division Management','Divisional Access Levels','Division Document Center'];const matches=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')].filter(b=>aliases.includes(b.dataset.id));let b=matches.shift();if(!b){b=document.createElement('button');b.type='button';b.className='navbtn';side.append(b);}b.dataset.action='nav';b.dataset.id='Division List';b.textContent='Division List';for(const duplicate of matches)duplicate.remove();\n const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];")
 p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
-s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=rank-auto-approval-29')
+s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=division-applications-30')
 p.write_text(s)
 
 # Queue a private notice in the same transaction as a newly issued strike.
@@ -48,3 +48,13 @@ p.write_text(s+'\n'+"const quickGroups={\"Operations\":[\"Map|Postal,Location,No
 p=Path('static/style.css');p.write_text(p.read_text()+'.quick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.quick-grid button{min-height:72px;background:linear-gradient(#f8fafc,#c5d0db);color:#243647;border:1px solid #aab8c6;border-radius:4px}.quick-group h3{border-bottom:1px solid #b9c5d0;padding-bottom:8px}')
 
 p=Path('static/style.css');p.write_text(p.read_text()+'.division-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:16px}.division-tile{display:flex;flex-direction:column;gap:12px;text-align:left;padding:24px;min-height:150px;background:#103b2b;color:white;border:1px solid #d4af52;border-radius:12px}.division-tile span{font-size:11px;color:#e4c879}.division-tile strong{font-size:21px}.division-tile small{color:#e5eee7}')
+
+p=Path('app.py');s=p.read_text()
+s=rep(s,'import division_center\n','import division_center\nimport division_applications\n')
+s=rep(s,'        police_review.migrate(c)','        police_review.migrate(c)\n        division_applications.migrate(c)')
+s=rep(s,"        out['division_list']=division_center.state(c,u,ROLE_LEVELS)","        out['division_list']=division_center.state(c,u,ROLE_LEVELS)\n        out['division_applications']=division_applications.state(c,u,ROLE_LEVELS,rows)")
+s=rep(s,"        if a=='police-report-create':","        if a=='division-application-submit':\n            return division_applications.submit(c,u,d,ROLE_LEVELS,require,audit,now)\n        if a=='division-application-review':\n            return division_applications.review(c,u,d,ROLE_LEVELS,require,audit,now,one,integer)\n        if a=='police-report-create':")
+p.write_text(s)
+p=Path('static/style.css');p.write_text(p.read_text()+'''
+.division-application{max-width:920px;margin:16px auto;padding:24px}.division-application h3{background:#e5eee7;color:#103b2b;border-left:4px solid #b99a45;padding:12px;margin-top:24px}.division-question{border:1px solid #c9d6ce;border-radius:9px;margin:14px 0;padding:12px}.division-question legend{font-weight:600;padding:0 6px}.division-question label,.division-certify{display:flex;align-items:center;gap:10px;padding:9px}.division-question input,.division-certify input{width:auto;min-width:16px}.division-application textarea{width:100%;margin-bottom:14px}.division-application h4{margin-bottom:4px}
+''')
