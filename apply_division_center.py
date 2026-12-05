@@ -16,7 +16,7 @@ for name in ('Divisions','Division','Division Management','Divisional Access Lev
 s=rep(s," const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];"," const aliases=['Division List','Divisions','Division','Division Management','Divisional Access Levels','Division Document Center'];const matches=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')].filter(b=>aliases.includes(b.dataset.id));let b=matches.shift();if(!b){b=document.createElement('button');b.type='button';b.className='navbtn';side.append(b);}b.dataset.action='nav';b.dataset.id='Division List';b.textContent='Division List';for(const duplicate of matches)duplicate.remove();\n const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];")
 p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
-s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=private-division-forms-31')
+s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=division-acceptance-gate-32')
 p.write_text(s)
 
 # Queue a private notice in the same transaction as a newly issued strike.

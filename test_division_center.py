@@ -16,6 +16,7 @@ assert d.match_roles(rs[:1]+rs[2:],['3'])[0]==[]
 from unittest.mock import patch
 class DB:
     def execute(self,*args):return self
+    def fetchall(self):return [('k9',)]
     def fetchone(self):return ('123456789012345678',)
 person={'id':1,'rank':'Officer','level':2}
 with patch.object(d.discord_auth,'member',return_value={'roles':['3'],'user':{}}),patch.object(d.discord_auth,'rank_for',return_value='Officer'),patch.object(d.discord_auth,'role_catalog',return_value=rs):
@@ -43,6 +44,7 @@ class Response:
     def end_headers(self):pass
 class Unlinked:
     def execute(self,*args):return self
+    def fetchall(self):return []
     def fetchone(self):return None
 for rank in ('Captain','Police Commander','Deputy Chief','Assistant Chief of Police','Chief'):
     command={'id':1,'rank':rank,'level':levels[rank],'active':1}
@@ -100,3 +102,25 @@ with patch.object(d.discord_auth,'member',return_value={'roles':['3'],'user':{}}
     except HTTPError as exc:assert exc.args[0]==403
     else:raise AssertionError('Unauthorized division detail')
 print('Division List and individual division route isolation tests passed.')
+
+# Actual database checks: application acceptance alone opens only the approved division.
+import sqlite3
+import division_applications as apps
+c=sqlite3.connect(':memory:')
+c.execute('CREATE TABLE users(id INTEGER PRIMARY KEY)')
+c.executemany('INSERT INTO users VALUES(?)',[(1,),(2,)])
+c.execute('CREATE TABLE discord_links(user_id INTEGER,discord_id TEXT)')
+apps.migrate(c)
+c.execute("INSERT INTO division_applications(user_id,division,applicant,rank,callsign,answers,score,status,created) VALUES(1,'k9','Test','Officer','1L-1','{}',10,'Pending Review','2026-12-05')")
+assert d.access(c,person,levels)[0]==[]
+try:d.serve(Response(),c,person,levels,'/api/division-pdf/k9/division-sop.pdf',require)
+except HTTPError as exc:assert exc.args[0]==403
+else:raise AssertionError('Pending applicant accessed PDF')
+c.execute("UPDATE division_applications SET status='Approved' WHERE user_id=1")
+assert d.access(c,person,levels)[0]==['k9']
+assert d.access(c,{**person,'id':2},levels)[0]==[]
+d.serve(Response(),c,person,levels,'/api/division-pdf/k9/division-sop.pdf',require)
+try:d.serve(Response(),c,person,levels,'/api/division-pdf/swat/division-sop.pdf',require)
+except HTTPError as exc:assert exc.args[0]==403
+else:raise AssertionError('Cross-division PDF access')
+print('Pending, approved, cross-account and cross-division application gates passed.')

@@ -27,7 +27,7 @@ def submit(c,u,d,levels,require,audit,now):
     require(eligible(u,levels),'Officer+ account required.',403)
     key=d.get('division')
     require(isinstance(key,str) and key in DIVISIONS,'Invalid division.',400)
-    require(not c.execute("SELECT id FROM division_applications WHERE user_id=? AND division=? AND status='Pending Review'",(u['id'],key)).fetchone(),'An application is already pending for this division.',409)
+    require(not c.execute("SELECT id FROM division_applications WHERE user_id=? AND division=? AND status IN ('Pending Review','Approved')",(u['id'],key)).fetchone(),'An application is already pending or approved for this division.',409)
     answers={}
     for fid,label in WRITTEN:
         v=d.get(fid,'')
