@@ -59,6 +59,8 @@ def migrate(c):
     c.execute('CREATE TABLE IF NOT EXISTS google_course_reviewers(file_id TEXT NOT NULL,user_id INTEGER NOT NULL,permission_id TEXT NOT NULL,PRIMARY KEY(file_id,user_id))')
     c.execute('CREATE TABLE IF NOT EXISTS google_course_seed(id INTEGER PRIMARY KEY CHECK(id=1),item_id INTEGER NOT NULL)')
 def seed_existing(c,now):
+    cols={r[1] for r in c.execute('PRAGMA table_info(users)')}
+    if not {'id','active','deleted','level','rank'}.issubset(cols):return
     row=c.execute("SELECT id FROM users WHERE active=1 AND deleted=0 AND level>=5 AND rank IN ('Captain','Police Commander','Commander','Deputy Chief','Assistant Chief','Assistant Chief of Police','Chief','Chief of Police') ORDER BY level DESC,id LIMIT 1").fetchone()
     if row:seed(c,{'id':row[0]},now)
 def seed(c,u,now):
