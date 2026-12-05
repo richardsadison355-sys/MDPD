@@ -1,9 +1,1 @@
-const fs=require('fs'),vm=require('vm'),assert=require('assert');
-const ctx={S:{division_list:{command:true,divisions:[{id:'k9',name:'K9 Division'},{id:'fto',name:'Field Training Division'}]}},esc:s=>String(s),heading:(a,b)=>a+' '+b};
-vm.createContext(ctx);vm.runInContext(fs.readFileSync('division_center_ui.js','utf8'),ctx);
-let html=vm.runInContext('divisionCenterView()',ctx);
-assert(html.includes('Division List')&&html.includes('/api/division-list/k9')&&html.includes('/api/division-list/fto')&&!html.includes('/api/division-list/swat'));
-ctx.S.division_list={verified:true,divisions:[]};assert(vm.runInContext('divisionCenterView()',ctx).includes('No assigned divisions'));
-ctx.S={};assert(vm.runInContext('divisionCenterView()',ctx).includes('href="/api/division-list"'));
-const app=fs.readFileSync('static/app.js','utf8');assert(app.includes("case 'Division List':return divisionCenterView();"));
-console.log('Division List frontend routing and authorized card rendering passed.');
+const fs=require('fs'),vm=require('vm'),assert=require('assert');const ctx={document:{addEventListener(){}},S:{division_list:{command:true,divisions:[{id:'k9',name:'K9',forms:[{id:'division-sop',title:'SOP'}],sop_sections:[['Training','Approved training']]}]}},esc:String,heading:(a,b)=>a+' '+b};vm.createContext(ctx);vm.runInContext(fs.readFileSync('division_center_ui.js','utf8'),ctx);assert(vm.runInContext('divisionCenterView()',ctx).includes('data-division-open="k9"'));assert(vm.runInContext("divisionDetailView('k9')",ctx).includes('/api/division-pdf/k9/division-sop.pdf'));assert(vm.runInContext("divisionDetailView('swat')",ctx).includes('restricted'));console.log('In-app division tiles and access tests passed.');

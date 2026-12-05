@@ -68,7 +68,7 @@ def access(c,u,levels,fresh=False):
 def state(c,u,levels,fresh=False):
     person=dict(u) if u else {}
     allowed,roles,verified=access(c,person,levels,fresh=fresh)
-    return {'command':command_clearance(person,levels),'verified':verified,'roles':roles,'divisions':[{'id':key,'name':DIVISIONS[key][0],'forms':[{'id':k,'title':v[0]} for k,v in FORMS.items()]+[{'id':k,'title':v} for k,v in division_access_docs.DOCUMENTS.items()]} for key in allowed]}
+    return {'command':command_clearance(person,levels),'verified':verified,'roles':roles,'divisions':[{'id':key,'name':DIVISIONS[key][0],'sop_sections': [division_access_docs.POLICIES[key]]+division_access_docs.EXTRA[key], 'forms':[{'id':k,'title':v[0]} for k,v in FORMS.items()]+[{'id':k,'title':v} for k,v in division_access_docs.DOCUMENTS.items()]} for key in allowed]}
 def pdf(key,form):
     division=DIVISIONS[key][0]
     title,fields=FORMS[form]
