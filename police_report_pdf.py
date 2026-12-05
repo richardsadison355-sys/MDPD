@@ -1,0 +1,47 @@
+from io import BytesIO
+from xml.sax.saxutils import escape
+from reportlab.platypus import SimpleDocTemplate,Paragraph,Table,TableStyle,Spacer
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.colors import HexColor,white
+import police_reports as pr
+import police_review
+def build(r):
+    out=BytesIO(); title,sections=pr.TEMPLATES[r['kind']]
+    ink=HexColor('#20242a'); line=HexColor('#b7bbc1'); gray=HexColor('#e5e7eb')
+    label=ParagraphStyle('label',fontName='Helvetica',fontSize=8,leading=10,textColor=ink)
+    value=ParagraphStyle('value',fontName='Helvetica',fontSize=10,leading=14,textColor=ink,wordWrap='CJK')
+    heading=ParagraphStyle('heading',fontName='Helvetica-Bold',fontSize=10,leading=13,textColor=ink)
+    big=ParagraphStyle('title',fontName='Helvetica-Bold',fontSize=17,leading=21,textColor=ink)
+    def para(v,s=value):return Paragraph(escape(str(v or '—')).replace('\n','<br/>'),s)
+    def cell(k,v):return [para(k,label),para(v)]
+    def table(rows,widths):
+        t=Table(rows,colWidths=widths,hAlign='LEFT')
+        t.setStyle(TableStyle([('GRID',(0,0),(-1,-1),.5,line),('VALIGN',(0,0),(-1,-1),'TOP'),('LEFTPADDING',(0,0),(-1,-1),6),('RIGHTPADDING',(0,0),(-1,-1),6),('TOPPADDING',(0,0),(-1,-1),5),('BOTTOMPADDING',(0,0),(-1,-1),5)]))
+        return t
+    story=[para('MDPD',heading),para(title.upper(),big),Spacer(1,8),table([[cell('Report number','RP-'+str(r['id'])),cell('Submitted',r['created']),cell('Status',r.get('review_status','Pending Review'))]],[180]*3)]
+    for name,fields in sections:
+        bar=Table([[para(name.upper(),heading)]],colWidths=[540]);bar.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,-1),gray),('LINEABOVE',(0,0),(-1,0),1,line),('LINEBELOW',(0,0),(-1,0),.5,line)]));story.extend([Spacer(1,9),bar])
+        pending=[]
+        def flush():
+            if pending:
+                story.append(table([pending+[cell('','')]*(3-len(pending))],[180]*3));pending.clear()
+        for key,l,*types in fields:
+            t=types[0] if types else 'text';v=r['fields'].get(key,'')
+            if t in ('area','optional-area'):
+                flush();story.extend([para(l,label),para(v),Spacer(1,5)])
+            else:
+                pending.append(cell(l,v))
+                if len(pending)==3:flush()
+        flush()
+    story.extend([Spacer(1,12),para('SIGNATURES',heading),table([[cell('Submitting officer (account verified)',r['author_name']+' / '+r['author_rank']+' / '+r['author_callsign']),cell('Review status',r.get('review_status','Pending Review'))]],[270,270])])
+    def footer(c,d):
+        c.setStrokeColor(line);c.line(36,40,576,40);c.setFont('Helvetica',8);c.drawString(36,28,'MDPD / ACRP ROLEPLAY RECORD');c.drawRightString(576,28,'RP-'+str(r['id'])+' | Page '+str(d.page))
+    SimpleDocTemplate(out,pagesize=(612,792),leftMargin=36,rightMargin=36,topMargin=36,bottomMargin=54).build(story,onFirstPage=footer,onLaterPages=footer)
+    return out.getvalue()
+def serve(h,c,u,levels,path,require,one,rows,integer):
+    require(u,'Sign in required.',401)
+    token=path.rsplit('/',1)[-1]
+    require(token.endswith('.pdf') and token[:-4].isascii() and token[:-4].isdigit() and len(token)<20,'Report not found.',404)
+    r=police_review.read(c,u,{'id':int(token[:-4])},levels,require,one,rows,integer)
+    data=build(r)
+    h.send_response(200);h.send_header('Content-Type','application/pdf');h.send_header('Content-Disposition','inline; filename="MDPD-RP-'+str(r['id'])+'.pdf"');h.send_header('Cache-Control','private, no-store');h.send_header('Content-Length',str(len(data)));h.end_headers();h.wfile.write(data)
