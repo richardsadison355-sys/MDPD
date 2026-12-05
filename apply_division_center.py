@@ -16,7 +16,7 @@ for name in ('Divisions','Division','Division Management','Divisional Access Lev
 s=rep(s," const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];"," const aliases=['Division List','Divisions','Division','Division Management','Divisional Access Levels','Division Document Center'];const matches=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')].filter(b=>aliases.includes(b.dataset.id));let b=matches.shift();if(!b){b=document.createElement('button');b.type='button';b.className='navbtn';side.append(b);}b.dataset.action='nav';b.dataset.id='Division List';b.textContent='Division List';for(const duplicate of matches)duplicate.remove();\n const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];")
 p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
-s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=guided-division-quiz-38')
+s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=department-coursework-39')
 p.write_text(s)
 
 # Queue a private notice in the same transaction as a newly issued strike.
@@ -105,4 +105,19 @@ p.write_text(s)
 
 p=Path('static/style.css');p.write_text(p.read_text()+'''
 .recruitment-fields[hidden]{display:none!important}.recruitment-stepper{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}.recruitment-stepper span{padding:10px;border:1px solid #d3dfd6;border-radius:8px;font-size:13px;color:#526a5b}.recruitment-stepper span[aria-current=step]{background:#103b2b;color:white;border-color:#103b2b}.recruitment-actions{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-top:16px}.recruitment-warning{border:1px solid #d4af52;border-left:4px solid #b99a45;padding:14px;background:#fff9e8;border-radius:8px;color:#55471e;margin:16px 0}.recruitment-warning h3{background:none;border:0;padding:0;margin:0;color:#55471e}.recruitment-study details{border:1px solid #d3dfd6;padding:12px;margin:8px 0;border-radius:8px}.quiz-option{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid #d3dfd6;border-radius:8px;margin:8px 0}.quiz-option label{flex:1;margin:0}.quiz-option button{font-size:12px;white-space:nowrap}.quiz-option.eliminated label span{text-decoration:line-through;opacity:.55}.recruitment-progress{padding:20px 24px}.recruitment-progress progress{display:block;width:100%;height:12px;margin:12px 0;accent-color:#103b2b}.recruitment-success{padding:32px;text-align:center}@media(max-width:600px){.quiz-option{flex-wrap:wrap}.recruitment-stepper span{font-size:11px;padding:8px}}
+''')
+
+p=Path('app.py');s=p.read_text()
+s=rep(s,'import personnel_unit\n','import personnel_unit\nimport coursework\n')
+s=rep(s,'        personnel_unit.migrate(c)','        personnel_unit.migrate(c)\n        coursework.migrate(c)')
+s=rep(s,"        out['personnel_unit']=personnel_unit.state(c,u,ROLE_LEVELS,rows)","        out['personnel_unit']=personnel_unit.state(c,u,ROLE_LEVELS,rows)\n        out['coursework']=coursework.state(c,u,ROLE_LEVELS,rows)")
+s=rep(s,"        if a=='personnel-ride-create':","        if a.startswith('course-'):\n            return coursework.mutate(a,c,u,d,ROLE_LEVELS,require,one,rows,integer,audit,now)\n        if a=='personnel-ride-create':")
+s=rep(s,"2800000 if path=='/api/roster-upload' else 100000","2900000 if path=='/api/course-submit' else 2800000 if path=='/api/roster-upload' else 100000")
+p.write_text(s)
+p=Path('static/app.js');s=p.read_text()
+s=rep(s,"case 'Ride Along':return rideAlongView();","case 'Departmental Class Assignments':return courseworkView();\ncase 'Ride Along':return rideAlongView();")
+s=rep(s,"['Ride Along','Activity Log',...(S.personnel_unit?.command?['Activity Log Review']:[])]","['Ride Along','Activity Log',...(S.personnel_unit?.command?['Activity Log Review']:[])],...(S.coursework?.eligible?[['Departmental Class Assignments']]:[])")
+p.write_text(s+'\n'+Path('coursework_ui.js').read_text())
+p=Path('static/style.css');p.write_text(p.read_text()+'''
+.course-module summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;padding:12px;background:#e9f0eb;color:#103b2b;border-radius:6px}.course-module summary small,.course-item small{display:block;font-size:12px;color:#526a5b}.course-item{display:flex;width:100%;text-align:left;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid #d3dfd6;background:#fff;color:#203c2d;margin:8px 0;border-radius:6px}.course-status{font-size:12px;font-weight:600}.course-instructions{padding:20px 24px}.course-question-editor{margin:12px 0;border:1px solid #d3dfd6;padding:14px;border-radius:8px}.course-question-editor legend{font-weight:700}.course-question-editor label{display:block}.course-question-editor input,.course-question-editor textarea{width:100%}[data-course-questions][hidden]{display:none!important}.course-module .pre,.course-instructions .pre{white-space:pre-wrap;overflow-wrap:anywhere}
 ''')
