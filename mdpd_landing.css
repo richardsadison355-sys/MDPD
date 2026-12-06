@@ -73,3 +73,12 @@
 .public .landing-hero{background:linear-gradient(90deg,#102d43 0%,#102d43e8 42%,#102d4355 100%),url('/mdpd-official-logo.png') 82% center/auto 95% no-repeat,#24465d!important;min-height:380px}
 .landing-quicklinks{margin:28px auto 36px;grid-template-columns:repeat(3,minmax(0,1fr));max-width:980px}.landing-quicklinks a{background:#17435e;min-height:65px;border-bottom:0;position:relative;margin-top:18px;padding:24px 12px 12px}.landing-quicklinks b{position:absolute;top:-18px;border:2px solid #17435e;color:#17435e}.landing-quicklinks a:hover{background:#285b76}
 @media(max-width:750px){.landing-public.landing-login-route{padding:12px}.landing-login-page{padding:7px}.landing-login-page .landing-login-shell{grid-template-columns:1fr;min-height:0}.landing-quicklinks{grid-template-columns:repeat(2,minmax(0,1fr))}.landing-login-back{margin-bottom:18px}}
+
+/* Single supplied departmental hero; retain the existing ACRP banner above it. */
+.public .landing-hero{display:block!important;min-height:0!important;width:100%!important;max-width:none!important;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;background:#09271e!important;box-shadow:none!important}
+.public .landing-hero::before,.public .landing-hero::after{display:none!important}
+.landing-banner-only{width:100%;max-width:none!important;margin:0!important;padding:0!important}
+.landing-banner-only .mdpd-home-banner{display:block!important;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;object-fit:contain!important;margin:0!important;border-radius:0!important;aspect-ratio:auto!important}
+.landing-sr-only{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap!important;margin:0!important;padding:0!important}
+.landing-public:not(.landing-login-route) .public-banner{display:block!important}
+.landing-public.landing-login-route [hidden]{display:none!important}

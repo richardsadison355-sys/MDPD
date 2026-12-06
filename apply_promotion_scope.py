@@ -29,4 +29,4 @@ anchor="case 'promotion':modal("
 assert s.count(anchor)==1
 s=s.replace(anchor,"case 'promotion':if(!S.promotion_scope?.can_request){toast('Lieutenant+ required.',true);return;}modal(")
 p.write_text(s+'\n'+Path('promotion_scope_ui.js').read_text())
-p=Path('static/index.html');s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=separate-login-67',s);p.write_text(s)
+p=Path('static/index.html');s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=single-banner-68',s);p.write_text(s)
