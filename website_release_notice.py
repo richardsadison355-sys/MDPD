@@ -79,27 +79,34 @@ def deliver(db,r,now):
     with db() as c:c.execute('UPDATE website_release_announcements SET message_id=? WHERE sha=?',(receipt['id'],r['sha']))
     print('[MDPD] Website announcement delivered: '+r['sha'][:10]+' message '+receipt['id'],flush=True)
     return True
-def edit_original(db,r):
-    original='1579031785147473932'
-    original_sha='fd7b1e45603fa59704232997a983d3a74478741a'
+def consolidate(db,r):
     with db() as c:
         init(c)
         c.execute('CREATE TABLE IF NOT EXISTS website_notice_edits (name TEXT PRIMARY KEY)')
-        if c.execute("SELECT 1 FROM website_notice_edits WHERE name='dec6-format'").fetchone():return False
+        if c.execute("SELECT 1 FROM website_notice_edits WHERE name='dec4-6-consolidated'").fetchone():return False
     channel=discord_auth.bot('/channels/'+CHANNEL)
     if str(channel.get('guild_id'))!=discord_auth.config()['GUILD_ID']:raise discord_auth.DiscordError('Announcement channel mismatch')
-    path='/channels/'+CHANNEL+'/messages/'+original
-    message=discord_auth.bot(path)
-    if message.get('author',{}).get('id')!=discord_auth.bot('/users/@me').get('id'):raise discord_auth.DiscordError('Original author mismatch')
-    data=payload({'sha':original_sha},True)
-    data.pop('nonce',None);data.pop('enforce_nonce',None)
-    data['content']='';data['allowed_mentions']={'parse':[]}
-    receipt=discord_auth.bot(path,method='PATCH',data=data)
-    if receipt.get('id')!=original:raise discord_auth.DiscordError('Edit not confirmed')
+    bot_id=discord_auth.bot('/users/@me').get('id')
+    for mid in ('1579031785147473932','1579032375835500626'):
+        path='/channels/'+CHANNEL+'/messages/'+mid
+        old=discord_auth.bot(path,missing=True)
+        if old is None:continue
+        if old.get('author',{}).get('id')!=bot_id:raise discord_auth.DiscordError('Original author mismatch')
+        discord_auth.bot(path,method='DELETE',missing=True)
+    notes=[["December 4 • Portal experience","Navigation was reorganized into clearer text-based groups, with search and sidebar scroll retained. Profile and personal files moved to header controls. Discord avatars, custom profile pictures and profile banners were improved; animated banners remain restricted to authorized accounts. Rank labels were updated without changing permissions."],["December 5 • Reliability and access","Fixed the logged-out blank screen and rebuilt the division document center. Captain+ command has full divisional document clearance. Officer+ can browse recruitment for all five divisions; approval is required to unlock protected resources."],["December 5 • Police reports","CAD-style report entry and protected PDF export are available. Supervisory reports are restricted to LT+. LT+ review ordinary reports; Captain+ may amend submitted reports and new Captain+ reports are automatically approved with audit history."],["December 5 • Division recruitment","K9, SWAT, Air/Marine, Traffic and FTO applications are available inside the division directory. Written applications use two steps, study materials, answer elimination and a 20-question forward-only quiz. Progress is saved and Captain+ reviews applications. Approved membership unlocks resources."],["December 5 • Divisional documents","All five divisional SOPs were expanded to four pages. Rank structure documents and private online divisional forms are available to authorized users. Command has separate application and form review queues. Newly issued divisional strikes can trigger private Discord warnings."],["December 5–6 • Personnel records","Quick Links was replaced by personnel tools. Authorized FTOs submit ride-alongs through an Add Ride Along dialog. Recipients can review and sign their own evaluation; linked recipients receive a Discord review link. Activity logs are private and routed to command for approval."],["December 6 • Leave of absence","LOA Personnel allows members to submit leave dates and reasons and track decisions. Captain+ can approve or deny requests in LOA Management with a recorded review note."],["December 6 • Policy library","Captain+ can replace the operational SOP PDF. The signed V2.01 handbook dated 12/5/2026 is prepared for publication by command; uploading it is still required. Separate radio, training and divisional documents remain available."],["December 5 • Removed features","Legacy Microsoft Forms navigation, departmental assignments and Google Drive integration have been removed. Historical assignment records are preserved; the temporary coursework features are no longer available."],["December 6 • Discord updates","Successful website releases now generate automatic Discord announcements with numbered headings, improved spacing, a portal button and duplicate protection. This consolidated notice replaces the two earlier announcements."]]
+    footer='Atlantic Coast RP • Office of Command Staff • December 4–6 consolidated'
+    blocks=[f'**{i:02d} | {a}**\n{b}' for i,(a,b) in enumerate(notes,1)]
+    embeds=[{'title':'MDPD | December 4–6, 2026 • Website Update','description':'**OFFICE OF COMMAND STAFF**\n\nWe apologize for the earlier ghost ping and duplicate announcements. Both previous notices have been removed. This is the consolidated update for December 4–6, with no additional server-wide ping.\n\n━━━━━━━━━━━━━━━━━━\n\n'+'\n\n\u200b\n'.join(blocks[:5]),'color':0x174A35},{'title':'Personnel, policy & system updates','description':'\n\n\u200b\n'.join(blocks[5:])+'\n\n━━━━━━━━━━━━━━━━━━\n\n**PERSONNEL PORTAL**\n[Open the MDPD website]('+PORTAL+')','color':0x174A35,'footer':{'text':footer}}]
+    data={'content':'','allowed_mentions':{'parse':[]},'nonce':'mdpd-dec4-6-consolidated','enforce_nonce':True,'embeds':embeds,'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Open MDPD Portal','url':PORTAL}]}]}
+    assert all(len(e['description'])<=4096 for e in embeds)
+    messages=discord_auth.bot('/channels/'+CHANNEL+'/messages?limit=50')
+    receipt=next((m for m in messages if m.get('author',{}).get('id')==bot_id and any(e.get('footer',{}).get('text')==footer for e in m.get('embeds',[]))),None)
+    if receipt is None:receipt=discord_auth.bot('/channels/'+CHANNEL+'/messages',method='POST',data=data)
+    if not discord_auth.snow(receipt.get('id')):raise discord_auth.DiscordError('Consolidated message not confirmed')
     with db() as c:
-        c.execute("INSERT OR IGNORE INTO website_notice_edits VALUES('dec6-format')")
-        c.execute('INSERT OR REPLACE INTO website_release_announcements(sha,message_id) VALUES(?,?)',(r['sha'],original))
-    print('[MDPD] Original announcement edited without ping: '+original,flush=True)
+        c.execute("INSERT OR IGNORE INTO website_notice_edits VALUES('dec4-6-consolidated')")
+        c.execute('INSERT OR REPLACE INTO website_release_announcements(sha,message_id) VALUES(?,?)',(r['sha'],receipt['id']))
+    print('[MDPD] Both old announcements removed; consolidated notice sent without ping: '+receipt['id'],flush=True)
     return True
 
 def worker(db):
@@ -109,7 +116,7 @@ def worker(db):
     while True:
         try:
             if public_live(r):
-                if edit_original(db,r):return
+                if consolidate(db,r):return
                 if deliver(db,r,int(time.time())):return
         except Exception as e:print('[MDPD] Website announcement retry: '+type(e).__name__,flush=True)
         time.sleep(30)
