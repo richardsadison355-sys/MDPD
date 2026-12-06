@@ -19,6 +19,7 @@ def migrate(c):
     c.execute("""CREATE TABLE IF NOT EXISTS contact_replies(
       message_id TEXT PRIMARY KEY, ticket_id INTEGER NOT NULL REFERENCES contact_tickets(id),
       author TEXT NOT NULL, message TEXT NOT NULL, created INTEGER NOT NULL)""")
+    c.execute("CREATE TABLE IF NOT EXISTS contact_commands(message_id TEXT PRIMARY KEY, result TEXT NOT NULL)")
 def digest(key):return hashlib.sha256(key.encode()).hexdigest()
 def stamp(t):return datetime.fromtimestamp(t,timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
 def create(c,d,epoch=None):
@@ -40,11 +41,31 @@ def lookup(c,ref,key):
     if not row or not hmac.compare_digest(row['key_hash'],digest(key)):return None
     return dict(row)
 def shell(body):
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Contact Us | MDPD</title><style>'+CSS+' .ticket-key{overflow-wrap:anywhere;user-select:all;padding:14px;background:#0d3023;border:1px solid #729065;border-radius:8px;font:16px monospace}.ticket-message{white-space:pre-wrap;overflow-wrap:anywhere}.ticket-reply{border-top:1px solid #56764e;padding:18px 0}select{width:100%;padding:12px;font:inherit;background:#0d3023;color:#f4e5b6;border:1px solid #729065;border-radius:9px}</style></head><body><header><img src="/mdpd-official-logo.png" alt="MDPD logo"><small>ATLANTIC COAST ROLEPLAY · OFFICE OF COMMAND STAFF</small><h1>Contact Us</h1><p>Private departmental support tickets</p></header><main><a href="/">← Homepage</a>'+body+'<footer>Fictional roleplay community only. Not a real police or emergency service.</footer></main></body></html>'
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Contact Us | MDPD</title><script defer src="/api/mdpd-contact.js"></script><style>'+CSS+' .ticket-key{overflow-wrap:anywhere;user-select:all;padding:14px;background:#0d3023;border:1px solid #729065;border-radius:8px;font:16px monospace}.ticket-message{white-space:pre-wrap;overflow-wrap:anywhere}.ticket-reply{border-top:1px solid #56764e;padding:18px 0}select{width:100%;padding:12px;font:inherit;background:#0d3023;color:#f4e5b6;border:1px solid #729065;border-radius:9px}.contact-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.contact-steps span{padding:10px;border:1px solid #729065;border-radius:8px;font-size:12px;color:#c8d5b2}.contact-steps [aria-current=step]{background:#d4af52;color:#103b2b;font-weight:750}.contact-progress{display:none}.contact-wizard.enhanced .contact-progress{display:block}.contact-progress progress{width:100%;accent-color:#d4af52}.contact-controls{display:none}.contact-wizard.enhanced .contact-controls{display:flex}.contact-wizard.enhanced .contact-fallback{display:none}.contact-review dd{margin:0 0 16px;white-space:pre-wrap;overflow-wrap:anywhere}.contact-review dt{font-weight:700;color:#e6c66d}.contact-step{min-width:0}.contact-step h2{margin-bottom:10px}@media(max-width:600px){.contact-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}</style></head><body><header><img src="/mdpd-official-logo.png" alt="MDPD logo"><small>ATLANTIC COAST ROLEPLAY · OFFICE OF COMMAND STAFF</small><h1>Contact Us</h1><p>Private departmental support tickets</p></header><main><a href="/">← Homepage</a>'+body+'<footer>Fictional roleplay community only. Not a real police or emergency service.</footer></main></body></html>'
 def inbox():
     return '<section class="panel"><h2>My Ticket Box</h2><p>Enter your ticket reference and private access key to view your original request and command responses.</p><form method="post" action="'+PATH+'"><input type="hidden" name="action" value="view"><label>Ticket reference<input name="reference" required maxlength="24" placeholder="MDPD-TKT-123"></label><label>Private access key<input name="key" required maxlength="43" type="password" autocomplete="off"></label><div class="actions"><button>Open ticket</button></div></form></section>'
 def form():
-    return '<section class="panel"><h2>Send a message to Command Staff</h2><p>Complete the contact form. A verified command member will receive your request through the Discord bot. Responses will appear in your private ticket box.</p><p class="muted">Use a roleplay name. Do not include real-world reports, passwords, legal names, medical details or other sensitive information.</p><form method="post" action="'+PATH+'"><input type="hidden" name="action" value="create"><label>Roleplay / Discord display name<input name="name" required minlength="2" maxlength="80"></label><label>Inquiry category<select name="category" required><option value="">Select category</option>'+''.join('<option>'+escape(x)+'</option>' for x in CATEGORIES)+'</select></label><label>Subject<input name="subject" minlength="3" maxlength="100" required></label><label>Message<textarea name="message" required minlength="10" maxlength="1400" rows="6"></textarea></label><div class="trap" aria-hidden="true"><label>Leave blank<input name="website" tabindex="-1" autocomplete="off"></label></div><label class="check"><input type="checkbox" name="certify" value="yes" required> I understand my message will be shared privately with authorized command staff through Discord.</label><div class="actions"><button>Submit contact request</button></div></form></section>'
+    return ('<section class="panel"><h2>Contact Command Staff</h2><p>Complete the four steps to create a private support ticket. Save your reference and access key to read command replies.</p><p class="muted">Use your roleplay identity only. Do not include sensitive personal information or real police reports.</p></section>'
+      '<form class="contact-wizard" id="contact-wizard" method="post" action="'+PATH+'"><input type="hidden" name="action" value="create">'
+      '<section class="panel contact-progress"><div class="contact-steps"><span>01 · Identity</span><span>02 · Category</span><span>03 · Message</span><span>04 · Review</span></div><p id="contact-progress-label" aria-live="polite">Step 1 of 4</p><progress max="4" value="1" aria-label="Contact form progress"></progress></section>'
+      '<section class="panel contact-step" data-contact-step><h2>01 · Your information</h2><p>Tell us who is contacting the department. A personnel account is not required.</p><label for="contact-name">Roleplay / Discord display name</label><input id="contact-name" name="name" required minlength="2" maxlength="80"><div class="trap" aria-hidden="true"><label>Leave blank<input name="website" tabindex="-1" autocomplete="off"></label></div></section>'
+      '<section class="panel contact-step" data-contact-step><h2>02 · Inquiry details</h2><p>Choose the department support category and a short subject.</p><label for="contact-category">Inquiry category</label><select id="contact-category" name="category" required><option value="">Select category</option>'+''.join('<option>'+escape(x)+'</option>' for x in CATEGORIES)+'</select><label for="contact-subject">Subject</label><input id="contact-subject" name="subject" minlength="3" maxlength="100" required></section>'
+      '<section class="panel contact-step" data-contact-step><h2>03 · Your message</h2><p>Explain your question or concern clearly so command can assist you.</p><label for="contact-message">Message</label><textarea id="contact-message" name="message" required minlength="10" maxlength="1400" rows="7"></textarea><p class="muted" id="contact-count">0 / 1400 characters</p></section>'
+      '<section class="panel contact-step" data-contact-step><h2>04 · Review &amp; submit</h2><dl class="contact-review" id="contact-review"></dl><p>Your request will be sent privately to a verified Captain+ command member through Discord. Their response will appear in My Ticket Box.</p><label class="check"><input type="checkbox" name="certify" value="yes" required> I understand my message will be shared privately with authorized command staff through Discord.</label><div class="actions contact-fallback"><button>Submit contact request</button></div></section>'
+      '<div class="panel actions contact-controls"><button type="button" class="secondary" id="contact-back">Back</button><button type="button" id="contact-next">Continue</button><button type="submit" id="contact-submit" hidden>Submit contact request</button></div></form>')
+JS="""(()=>{
+const f=document.getElementById('contact-wizard');if(!f)return;
+const steps=[...f.querySelectorAll('[data-contact-step]')],labels=[...f.querySelectorAll('.contact-steps span')],back=f.querySelector('#contact-back'),next=f.querySelector('#contact-next'),submit=f.querySelector('#contact-submit');let i=0;
+const fields=['name','category','subject','message'];
+function review(){const dl=f.querySelector('#contact-review');dl.replaceChildren();for(const [j,label] of ['Your name','Category','Subject','Message'].entries()){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=f.elements[fields[j]].value;dl.append(dt,dd);}}
+function show(j,focus=false){i=j;steps.forEach((s,k)=>s.hidden=k!==i);labels.forEach((l,k)=>{if(k===i)l.setAttribute('aria-current','step');else l.removeAttribute('aria-current')});f.querySelector('progress').value=i+1;f.querySelector('#contact-progress-label').textContent='Step '+(i+1)+' of 4';back.disabled=i===0;next.hidden=i===3;submit.hidden=i!==3;if(i===3)review();if(focus){const h=steps[i].querySelector('h2');h.tabIndex=-1;h.focus();}}
+function valid(j){for(const e of steps[j].querySelectorAll('input,select,textarea')){if(e.name==='website')continue;const min=e.minLength||0;if(e.required&&e.type!=='checkbox'&&e.value.trim().length<Math.max(1,min)){e.setCustomValidity('Complete this field within the stated length limits.');e.reportValidity();e.setCustomValidity('');return false;}if(!e.reportValidity())return false;}return true;}
+f.elements.message.addEventListener('input',()=>f.querySelector('#contact-count').textContent=f.elements.message.value.length+' / 1400 characters');
+back.onclick=()=>{if(i>0)show(i-1,true)};next.onclick=()=>{if(valid(i)&&i<3)show(i+1,true)};
+f.addEventListener('submit',e=>{if(i!==3){e.preventDefault();next.click();return;}for(let j=0;j<4;j++){show(j);if(!valid(j)){e.preventDefault();return;}}show(3);submit.disabled=true;submit.textContent='Submitting...';});
+f.noValidate=true;f.classList.add('enhanced');show(0);
+})();"""
+
 def refresh(rid,key):
     return '<form method="post" action="'+PATH+'"><input type="hidden" name="action" value="view"><input type="hidden" name="reference" value="MDPD-TKT-'+str(rid)+'"><input type="hidden" name="key" value="'+escape(key,quote=True)+'"><div class="actions"><button>Refresh ticket box</button><a class="button" href="'+PATH+'">Return to Contact Us</a></div></form>'
 def ticket(c,row,key,new=False):
@@ -57,6 +78,7 @@ def ticket(c,row,key,new=False):
     if not replies:body+='<p>No responses yet. Refresh this page to check for replies.</p>'
     return shell(body+refresh(rid,key)+'</section>')
 def public_route(h,method,path,db):
+    if path==PATH+'.js' and method=='GET':respond(h,JS,typ='application/javascript; charset=utf-8');return True
     if path!=PATH:return False
     if method=='GET':respond(h,shell(form()+inbox()));return True
     if method!='POST':respond(h,shell('<p>Method not allowed.</p>'),405);return True
@@ -112,7 +134,7 @@ def send_one(db,levels,epoch):
             receipt=next((m for m in prior if m.get('author',{}).get('id')==botid and any(e.get('footer',{}).get('text')==footer for e in m.get('embeds',[]))),None)
             if receipt is None:
                 desc='From: '+row['name']+'\nCategory: '+row['category']+'\n\n'+row['subject']+'\n\n'+row['message']
-                receipt=discord_auth.bot('/channels/'+cid+'/messages',method='POST',data={'allowed_mentions':{'parse':[]},'nonce':digest('contact:'+str(rid)+':'+uid)[:24],'enforce_nonce':True,'embeds':[{'title':'MDPD-TKT-'+str(rid)+' | Contact request','description':desc,'color':0x174a35,'fields':[{'name':'How to respond','value':'Use Discord Reply on THIS bot message. Your text reply will be delivered to the private website ticket box. Only reply with information suitable for the requester.'}],'footer':{'text':footer}}]})
+                receipt=discord_auth.bot('/channels/'+cid+'/messages',method='POST',data={'allowed_mentions':{'parse':[]},'nonce':digest('contact:'+str(rid)+':'+uid)[:24],'enforce_nonce':True,'embeds':[{'title':'MDPD-TKT-'+str(rid)+' | Contact request','description':desc,'color':0x174a35,'fields':[{'name':'How to respond','value':'Type -reply followed by your message in this DM. If you have multiple unanswered tickets, use -reply MDPD-TKT-'+str(rid)+' followed by your message, or use Discord Reply on this exact message. Only send information suitable for the requester.'}],'footer':{'text':footer}}]})
             mid=receipt.get('id')
             if not discord_auth.snow(mid):continue
             with db() as c:c.execute("UPDATE contact_tickets SET notice=?,cursor=?,status='Delivered',next_attempt=? WHERE id=? AND notice=''",(mid,mid,epoch+20,rid))
@@ -126,6 +148,36 @@ def accept_reply(c,row,m,u,epoch):
     if not discord_auth.snow(mid) or not isinstance(content,str) or not content.strip() or len(content)>2000:return False
     author=(u.get('display_name') or u.get('fivem') or 'Command Staff')+' · '+u['rank']
     return c.execute('INSERT OR IGNORE INTO contact_replies VALUES(?,?,?,?,?)',(mid,row['id'],author,content.strip(),epoch)).rowcount==1
+def route_command(c,row,m,u,epoch):
+    content=m.get('content','')
+    if not isinstance(content,str) or not re.match(r'^-reply(?:\s|$)',content,re.I):return None
+    mid=m.get('id');uid=m.get('author',{}).get('id')
+    if uid!=row['assignee'] or m.get('author',{}).get('bot') or not discord_auth.snow(mid):return None
+    if c.execute('SELECT 1 FROM contact_commands WHERE message_id=?',(mid,)).fetchone():return None
+    # Only tickets assigned to this verified command member in this DM, already delivered at the time of the command.
+    eligible=[dict(t) for t in c.execute("""SELECT * FROM contact_tickets WHERE assignee=? AND channel=? AND notice<>''
+        AND CAST(notice AS INTEGER)<CAST(? AS INTEGER) AND created>? ORDER BY id""",(uid,row['channel'],mid,epoch-30*86400))]
+    text=content[6:].strip();explicit=re.match(r'^MDPD-TKT-([0-9]{1,12})(?:\s+|$)',text,re.I)
+    ref=m.get('message_reference') or {};chosen=None
+    if explicit:
+        chosen=next((t for t in eligible if t['id']==int(explicit.group(1))),None);text=text[explicit.end():].strip()
+        if ref.get('message_id') and (not chosen or ref['message_id']!=chosen['notice']):chosen=None
+    elif ref.get('message_id'):
+        chosen=next((t for t in eligible if t['notice']==ref['message_id'] and ref.get('channel_id',row['channel'])==row['channel']),None)
+    else:
+        # Evaluate unanswered status as of the Discord message, not the current poll order.
+        pending=[t for t in eligible if not c.execute('SELECT 1 FROM contact_replies WHERE ticket_id=? AND CAST(message_id AS INTEGER)<CAST(? AS INTEGER)',(t['id'],mid)).fetchone()]
+        if len(pending)==1:chosen=pending[0]
+        elif not pending and len(eligible)==1:chosen=eligible[0]
+    if chosen and text and len(text)<=2000:
+        normalized={**m,'content':text,'message_reference':{'message_id':chosen['notice'],'channel_id':chosen['channel']}}
+        accepted=accept_reply(c,chosen,normalized,u,epoch)
+        result=('Reply delivered to MDPD-TKT-'+str(chosen['id'])+'.') if accepted else 'This reply was already recorded.'
+    else:
+        refs=', '.join('MDPD-TKT-'+str(t['id']) for t in eligible[:12])
+        result='No reply sent. Use -reply MDPD-TKT-123 your message with your assigned ticket reference, or reply to the original bot message. '+('Available: '+refs if refs else 'No eligible assigned ticket.')
+    c.execute('INSERT OR IGNORE INTO contact_commands VALUES(?,?)',(mid,result))
+    return result
 def poll_one(db,levels,epoch):
     with db() as c:
         raw=c.execute("SELECT * FROM contact_tickets WHERE notice<>'' AND next_attempt<=? AND created>? ORDER BY next_attempt,id LIMIT 1",(epoch,epoch-30*86400)).fetchone()
@@ -144,9 +196,18 @@ def poll_one(db,levels,epoch):
         if len(batch)<100 or min(int(m['id']) for m in batch)<=cursor:complete=True;break
         before=str(min(int(m['id']) for m in batch))
     if not complete:return
+    acknowledgments=[]
     with db() as c:
-        for m in sorted(messages,key=lambda m:int(m['id'])):accept_reply(c,row,m,u,epoch)
+        for m in sorted(messages,key=lambda m:int(m['id'])):
+            content=m.get('content','')
+            if isinstance(content,str) and re.match(r'^-reply(?:\s|$)',content,re.I):
+                result=route_command(c,row,m,u,epoch)
+                if result:acknowledgments.append(result)
+            else:accept_reply(c,row,m,u,epoch)
         if messages:c.execute('UPDATE contact_tickets SET cursor=? WHERE id=?',(str(max(int(m['id']) for m in messages)),row['id']))
+    for result in acknowledgments:
+        try:discord_auth.bot(base,method='POST',data={'content':result,'allowed_mentions':{'parse':[]}})
+        except discord_auth.DiscordError:pass
 def worker(db,levels):
     while True:
         try:send_one(db,levels,int(time.time()));poll_one(db,levels,int(time.time()))
