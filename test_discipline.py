@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def issue(c,actor,target,kind,reason='Test reason'):
         return h.mutate(c,actor,'discipline-create',{'target_id':target['id'],'kind':kind,'reason':reason},{})
     def promote(c,actor,target):
-        return h.mutate(c,actor,'promotion-create',{'target_id':target['id'],'proposed':'Sergeant','reason':'Test promotion'},{})
+        return h.mutate(c,actor,'promotion-create',{'target_id':target['id'],'proposed':'Senior Police Officer','reason':'Test promotion'},{})
     with app.db() as c:
         chief=add(c,'testchief','Chief',7)
         captain=add(c,'testcaptain','Captain',5)
@@ -33,6 +33,9 @@ with tempfile.TemporaryDirectory() as tmp:
         issue(c,captain,officer,'Write-up')
         assert not app.active_strike(c,officer['id'])
         issue(c,chief,lt,'Strike')
+        deny(lambda:promote(c,officer,other),403)
+        for forbidden in ('Police Corporal','Sergeant','LT','Captain','Chief','Cadet'):
+            deny(lambda:h.mutate(c,lt,'promotion-create',{'target_id':officer['id'],'proposed':forbidden,'reason':'Test forbidden request'},{}),403)
         promote(c,lt,officer) # requester strike must not block target
         pid=app.one(c,'SELECT id FROM promotions WHERE target_id=?',(officer['id'],))['id']
         issue(c,captain,officer,'Strike')
