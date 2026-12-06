@@ -37,6 +37,7 @@ assert 'Reply delivered' in m.route_command(c,row,explicit,u,1004)
 assert c.execute('SELECT ticket_id FROM contact_replies WHERE message_id=?',(explicit['id'],)).fetchone()[0]==rid2
 print('Four-step ticket wizard, simple Discord command, ambiguity handling and explicit routing checks passed.')
 
+c.commit()
 # Exercise the actual POST route as a Railway-proxied browser request.
 import io
 from contextlib import contextmanager
