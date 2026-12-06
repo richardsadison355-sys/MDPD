@@ -31,9 +31,33 @@ def init(c):
     c.execute('CREATE TABLE IF NOT EXISTS website_release_announcements (sha TEXT PRIMARY KEY, next_attempt INTEGER NOT NULL DEFAULT 0, message_id TEXT)')
 def safe(s):
     return re.sub(r'(?i)(https?://[^\s]+|[A-Za-z0-9_]*TOKEN\s*[:=]\s*[^\s]+|[A-Za-z0-9_]*SECRET\s*[:=]\s*[^\s]+)','[redacted]',s).replace('@','＠')[:1000]
+def release_sections(message):
+    lines=[line.strip() for line in message.splitlines() if line.strip()]
+    if not lines:return [('Release overview','A new website build is available. No detailed release notes were supplied.')]
+    # Commit subject is the overview. Optional public-facing body lines use
+    # "Heading: explanation", or a plain bullet. No invented changelog entries.
+    sections=[('Release overview',safe(lines[0]))]
+    for line in lines[1:9]:
+        line=re.sub(r'^(?:[-*]\s+|\d+[.)]\s+)','',line)
+        if not line:continue
+        heading,sep,detail=line.partition(':')
+        if sep and 1<=len(heading)<=65 and detail.strip():
+            sections.append((safe(heading),safe(detail.strip())))
+        else:sections.append(('Update '+str(len(sections)),safe(line)))
+    return sections
+
 def payload(r,initial):
-    fields=[{'name':a,'value':b,'inline':False} for a,b in NOTES] if initial else [{'name':'Release summary','value':safe(os.environ.get('RAILWAY_GIT_COMMIT_MESSAGE','').strip()) or 'A new website build is available. No detailed release notes were supplied.','inline':False}]
-    return {'content':'@everyone **MDPD Website Update | Office of Command Staff**','allowed_mentions':{'parse':['everyone']},'nonce':hashlib.sha256(r['sha'].encode()).hexdigest()[:24],'enforce_nonce':True,'embeds':[{'title':'MDPD Portal | December 5–6, 2026 update' if initial else 'MDPD Portal | New website release','description':'The updated website is available. Review the changes below before your next shift.','color':0x174A35,'fields':fields+[{'name':'Access the portal','value':'[Open MDPD personnel portal]('+PORTAL+')','inline':False}],'footer':{'text':'Atlantic Coast RP • Office of Command Staff • '+r['sha'][:10]}}]}
+    sections=NOTES if initial else release_sections(os.environ.get('RAILWAY_GIT_COMMIT_MESSAGE','').strip())
+    intro='**OFFICE OF COMMAND STAFF**\nThe latest personnel portal update is live. Please review the changes before your next shift.'
+    blocks=[]
+    for i,(heading,detail) in enumerate(sections,1):
+        block=f'**{i:02d} | {heading}**\n{detail}'
+        if sum(len(b)+3 for b in blocks)+len(block)>3500:
+            blocks.append('*Additional changes are available in the release documentation.*')
+            break
+        blocks.append(block)
+    description=intro+'\n\n━━━━━━━━━━━━━━━━━━\n\n'+'\n\n\u200b\n'.join(blocks)+'\n\n━━━━━━━━━━━━━━━━━━\n\n**PERSONNEL PORTAL**\n[Open the MDPD website]('+PORTAL+')'
+    return {'content':'@everyone','allowed_mentions':{'parse':['everyone']},'nonce':hashlib.sha256(r['sha'].encode()).hexdigest()[:24],'enforce_nonce':True,'embeds':[{'title':'MDPD | December 5–6, 2026 Release' if initial else 'MDPD | Website Update','description':description,'color':0x174A35,'footer':{'text':'Atlantic Coast RP • Office of Command Staff • '+r['sha'][:10]}}],'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Open MDPD Portal','url':PORTAL}]}]}
 def deliver(db,r,now):
     with db() as c:
         init(c)
