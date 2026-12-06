@@ -14,7 +14,9 @@ assert not m.accept_reply(c,row,{**msg,'message_reference':{}},u,1001)
 assert m.accept_reply(c,row,msg,u,1001)
 assert not m.accept_reply(c,row,msg,u,1001)
 assert 'Please visit recruitment.' in m.ticket(c,row,key)
-assert 'Private access key' in m.inbox()
+assert 'Support key number' in m.inbox()
+assert 'name="reference"' not in m.inbox()
+assert len(key)==24 and key.isdigit()
 print('Contact ticket private key, verified reply reference and deduplication tests passed.')
 
 assert m.form().count('data-contact-step')==4
@@ -53,19 +55,22 @@ class Handler:
     def send_response(self,status):self.status=status
     def send_header(self,*args):pass
     def end_headers(self):pass
-h=Handler({'action':'create',**data,'subject':'Hi','message':'Help'})
+with db() as tc:token=m.issue_form_token(tc)
+h=Handler({'action':'create',**data,'subject':'Hi','message':'Help','form_token':token},'null')
 assert m.public_route(h,'POST',m.PATH,db) and h.status==201
 body=h.wfile.getvalue().decode()
-assert 'Request successfully submitted' in body and 'Copy private access key' in body
+assert 'Request successfully submitted' in body and 'Copy support key' in body
 newkey=__import__('re').search(r'id="ticket-access-key" class="ticket-key" readonly value="([^"]+)"',body).group(1)
 assert m.lookup(c,'',newkey)
 v=Handler({'action':'view','key':newkey})
 assert m.public_route(v,'POST',m.PATH,db) and v.status==200
-bad=Handler({'action':'create',**data},'https://other.example')
+bad=Handler({'action':'create',**data,'form_token':token},'https://other.example')
 assert m.public_route(bad,'POST',m.PATH,db) and bad.status==400
 assert not m.lookup(c,'','x'*43)
 assert m.form({'name':'<script>','subject':'A','message':'Hi','category':'Recruitment'}).count('&lt;script&gt;')==1
-print('Proxied contact POST, private access key receipt, key-only lookup and cross-origin rejection tests passed.')
+assert len(newkey)==24 and newkey.isdigit()
+assert m.lookup(c,'',' '.join(newkey[i:i+6] for i in range(0,24,6)))
+print('Proxy-independent form token, numeric support key, key-only lookup and replay rejection tests passed.')
 # Verify Discord-only Captain+ selection, with inactive linked accounts denied.
 c.execute('CREATE TABLE users(id INTEGER PRIMARY KEY,active INTEGER,deleted INTEGER,rank TEXT,level INTEGER)')
 c.execute('CREATE TABLE discord_links(user_id INTEGER,discord_id TEXT)')
@@ -81,3 +86,29 @@ with patch.object(m.discord_auth,'config',return_value={'GUILD_ID':m.GUILD}),pat
 with patch.object(m.discord_auth,'config',return_value={'GUILD_ID':m.GUILD}),patch.object(m.discord_auth,'member',return_value=member),patch.object(m.discord_auth,'rank_for',return_value='Cadet'):
     assert m.command_account(c,uid,levels) is None
 print('Verified Discord Captain+ routing and inactive/low-rank denial checks passed.')
+
+# Mock the Discord REST transport, including full private DM content and a reply.
+c.commit()
+with patch.object(m.discord_auth,'config',return_value={'GUILD_ID':m.GUILD}),patch.object(m.discord_auth,'member',return_value=member),patch.object(m.discord_auth,'rank_for',return_value='Captain'):
+    c.execute('UPDATE users SET active=1 WHERE id=1');c.commit()
+    c.execute("UPDATE contact_tickets SET next_attempt=9999999999 WHERE id<>?",(m.lookup(c,'',newkey)['id'],));c.commit()
+    newrid=m.lookup(c,'',newkey)['id']
+    cid='123456789012345680';bid='123456789012345681';notice='123456789012345682'
+    calls=[]
+    def bot(path,**kw):
+        calls.append((path,kw))
+        if path=='/users/@me/channels':return {'id':cid,'type':1,'recipients':[{'id':uid}]}
+        if path=='/users/@me':return {'id':bid}
+        if path=='/channels/'+cid+'/messages?limit=50':return []
+        if path=='/channels/'+cid+'/messages' and kw.get('method')=='POST':return {'id':notice}
+        if path=='/channels/'+cid+'/messages?limit=100':return [{'id':'123456789012345683','author':{'id':uid},'content':'-reply We can help.','message_reference':{}}]
+        raise AssertionError(path)
+    with patch.object(m.discord_auth,'bot',side_effect=bot):
+        t=int(m.time.time());m.send_one(db,levels,t)
+        delivered=m.lookup(c,'',newkey)
+        assert delivered['notice']==notice and delivered['status']=='Delivered'
+        dm=next(kw['data'] for path,kw in calls if path=='/channels/'+cid+'/messages')
+        assert 'Help' in dm['embeds'][0]['description'] and newkey not in str(dm)
+        m.poll_one(db,levels,t+61)
+        assert 'We can help.' in m.ticket(c,m.lookup(c,'',newkey),newkey)
+print('Mocked complete Discord DM and -reply round trip passed.')
