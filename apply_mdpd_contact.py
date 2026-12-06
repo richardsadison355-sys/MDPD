@@ -11,4 +11,4 @@ rep('        if mdpd_recruitment.public_route(self,method,path,db): return','   
 anchor="threading.Thread(target=mdpd_recruitment.role_worker,args=(db,),daemon=True,name='recruitment-role-worker').start();"
 rep(anchor,anchor+" threading.Thread(target=mdpd_contact.worker,args=(db,ROLE_LEVELS),daemon=True,name='contact-ticket-worker').start();")
 compile(s,'app.py','exec');p.write_text(s)
-p=Path('static/index.html');s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=contact-tickets-75',s);p.write_text(s)
+p=Path('static/index.html');s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=contact-fix-76',s);p.write_text(s)
