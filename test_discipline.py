@@ -8,6 +8,11 @@ with tempfile.TemporaryDirectory() as tmp:
         os.environ[k]='isolated-test-password-not-production'
     import app
     app.init()
+    assert app.promotion_scope.higher_junior_rank('Cadet','Probie')
+    assert app.promotion_scope.higher_junior_rank('Probie','Officer')
+    assert app.promotion_scope.higher_junior_rank('Officer','Senior Police Officer')
+    assert not app.promotion_scope.higher_junior_rank('Senior Police Officer','Officer')
+    assert not app.promotion_scope.higher_junior_rank('Police Corporal','Senior Police Officer')
     h=object.__new__(app.Handler)
     def add(c,name,rank,level):
         i=c.execute('INSERT INTO users(username,password,discord,fivem,rank,callsign,level,must_change,created,display_name) VALUES(?,?,?,?,?,?,?,?,?,?)',(name,'unused',name,name,rank,name,level,0,app.now(),name)).lastrowid

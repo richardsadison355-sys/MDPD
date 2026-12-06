@@ -6,3 +6,7 @@ def allowed(u):
 def destination(value,require):
     require(isinstance(value,str) and value in DESTINATIONS,'Promotion requests are limited to Probie, Officer and Senior Officer. Corporal and higher require the separate command process.',403)
     return value
+
+JUNIOR_ORDER=('Cadet','Probie','Officer','Senior Police Officer')
+def higher_junior_rank(current,proposed):
+    return current in JUNIOR_ORDER and proposed in DESTINATIONS and JUNIOR_ORDER.index(proposed)>JUNIOR_ORDER.index(current)
