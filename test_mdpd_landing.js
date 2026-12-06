@@ -10,4 +10,4 @@ assert.equal((source.match(/class="mdpd-home-banner"/g)||[]).length,1);assert(so
 
 assert(source.includes('!hero.contains(el))el.remove()'));assert(!source.includes('hero.before(communityBanner)'));assert(fs.readFileSync('mdpd_landing.css','utf8').includes('.public-banner[hidden]'));console.log('Legacy community banner removed; MDPD hero retained.');
 
-const contact=vm.runInContext('mdpdContactSection()',c);assert(nav.includes('#contact-mdpd'));assert(source.includes('<b>✉</b>Contact Us'));assert(contact.includes('id="contact-mdpd"'));assert(contact.includes('https://discord.gg/acrp2026'));console.log('Contact Us top navigation, quick link and community Discord destination checks passed.');
+const contact=vm.runInContext('mdpdContactSection()',c);assert(nav.includes('#contact-mdpd'));assert(source.includes('<b>✉</b>Contact Us'));assert(contact.includes('id="contact-mdpd"'));assert(contact.includes('/api/mdpd-contact'));console.log('Contact Us top navigation, quick link and private ticket destination checks passed.');
