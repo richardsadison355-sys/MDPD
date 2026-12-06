@@ -15,7 +15,10 @@ def icon(size,maskable=False):
 sizes=[16,32,48,180,192,512]
 for size in sizes:icon(size).save(root/f'mdpd-app-icon-{size}.png')
 icon(512,True).save(root/'mdpd-app-maskable-512.png')
-icon(48).save(root/'mdpd-favicon.ico',sizes=[(16,16),(32,32),(48,48)])
+import base64,io
+favicon=Image.open(io.BytesIO(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAAAYFBMVEX9++r+2FD8viPiuTrXpiPGlhe2nC+dlE2phBiYcx51ci5nXxtJXjVDTx89RBMgQB8sNg8aMBAPMBQNIw0EKhEDJxADJQ8EHAsBKBIAJxAAJRAAIw4AIQ0AHQwAFwoADwY+Yi4VAAAE8ElEQVR42lVWi4KrKAwdFalAQR6CIgL//5d7ou2d2cwUIebkASTx5+emYWL8f/QC/V2zYfj5pYEpl64/VB/6w0lWsX+QQey15BjjtsUjnifel1jOcpWSz2PD3xFzaUF8EINqeYv5OI6zQNp7rc17dWpV67r5XI5zA2TbzqaGR3/F+shHOf2atJQvrd/SrlJL9VJSq8uXCwJHjPW2Mad4Ly/npFIaamO84la35L0zWq8rN+aWiSkwcogMbKU4tVhnt1oK2ct+yzkjjlhXJbm7TpKqcGpyBWFdTmpnE6KEvxiudV0xBeWtVBeMvMWKneARXlxW2npLQ96/1+Lffr08uUrwki8rLBAnfJoLgE6lC8pgNB95fb8bAB5A4tAIlUG5c8tp/pnx2IzzV6nkAKT8+72ThXVbt63QkwJzzsSYIwGOHJvjynFuLr9C8/peVwJk/LD0mvMgl1CxDdttoTixLGzioUJ2Q7jrAUlnrDGWINXxiYlFfgA5uoVxNk6caTLwxrV7Y5CCMdhd/SYZnybcPxHiDcjWNcWmSQrutrK+bwQB5kUok5PmUk4TM80ibAIcuclRKCZ69JdW74f0Q8pc7uqCKz5qnPAN2LKbjVVm2Va/ytYbRbHW3m5SDn4KJze1pAdwbqeDT+qy2hgV6n7L+xBCumqqQRmjXRXwyN9BL3Apx13oy7tdSYMd3Zt36+p8S9hfI9Tu/A6FGZJfQL4W26rmytiAqNUdCI02WKO4qU3fSXADThjwdlbKCErkt472E7C2m6YtewmjxOL8c9I3wFlrtLL01tu2O+essdbtzXnS4RAdljGfN4ByB5mDHelBKYU5Vrb3RhNleqe3MNdK/AA2JOswqL63aRgmO9zE+2cyBfVMlj3lL0AM08Bal3hwA2EBpLI0QT2SchgXMY0oFvEGxNj4OI6DsTQuehh0x5QmiiZCjGPoCpwP4MgXrt448nsUeGO6w2tMVICwWEYWuiEAJRAslMDGZYH6kWQgYm8LYnzIzuO8d/1rIV5k145sVFBjoG/vH+Q4stnsUNc7mWrxsVAhJ/o8MpIDYDaKsdECaXHLugPAEsfULwDmVFfMQA0zAJJq0dg4t1rTDtvgALXHkwAF5YnipIMT42xnxtg841RmOI0SjnAfzn4d98EVHDSdPNJ3RWXERaL6iPzXVCYfpoGAd/7MDwAxUMqibSB1J/7C/2uYXq+JWsr0bSnw4noAOdYFu74IIRjHICe+CEgskxDE5IvCCAfrc5cK7ev8pa8+KZ7nzIm70GCvT9DIoILgKIF76yDcWrQJHdq9ujkUfUE1J8B1ok+h9Cv5JWdfyjn1su4fS4WE9LkBMwGOfJ7YBXQQF5zbte5Sdq2RP1gS258ndY0S5h8WrkQNBM2jlOpfoV3NKNxxow2m4eVRidH7TniOA2A/g2kJ0sBE6kniZVp1snPepavNvERI9AounGdqZvgZlpZuOEAAyEUq3D3V6bcj92VId4N9AAua4miBIJfO40xXWrD1OqA9yqBxDgt6OvSReIGBkfruvNdUyAbpSOiNXHDsWXjhKPCFkM6HII+Q70a97C2lhL3F7saKesy57h1tRGnc1nQSPyVswPL9FEDZa78fFr2hIO1735EL/7g4Vzv/fp8wYVz4kPchPbM9+C8zOCPYz9/vmQk3njIBNBFRQXqI3dnApo/6/wBYC4pTxBnejwAAAABJRU5ErkJggg=='))).convert('RGB')
+for size in (16,32,48):favicon.resize((size,size),Image.Resampling.LANCZOS).save(root/f'mdpd-app-icon-{size}.png')
+favicon.save(root/'mdpd-favicon.ico',sizes=[(16,16),(32,32),(48,48)])
 p=root/'manifest.webmanifest'
 m=json.loads(p.read_text())
 m.update(name='MDPD Personnel Portal',short_name='MDPD',theme_color='#103b2b',background_color='#092a1e',display='standalone',
@@ -26,9 +29,9 @@ p=root/'index.html';s=p.read_text()
 s=re.sub(r'<link\b[^>]*\brel\s*=\s*["\x27](?:shortcut\s+icon|icon|apple-touch-icon(?:-precomposed)?|mask-icon)["\x27][^>]*>', '', s,flags=re.I)
 s=re.sub(r'<link\b[^>]*\brel\s*=\s*["\x27]manifest["\x27][^>]*>','',s,flags=re.I)
 s=re.sub(r'<meta\b[^>]*\bname\s*=\s*["\x27](?:apple-mobile-web-app-title|apple-mobile-web-app-capable|apple-mobile-web-app-status-bar-style|application-name)["\x27][^>]*>','',s,flags=re.I)
-tags='''<link rel="icon" type="image/png" sizes="32x32" href="/mdpd-app-icon-32.png">
-<link rel="icon" type="image/png" sizes="48x48" href="/mdpd-app-icon-48.png">
-<link rel="shortcut icon" href="/mdpd-favicon.ico">
+tags='''<link rel="icon" type="image/png" sizes="32x32" href="/mdpd-app-icon-32.png?v=acrp54">
+<link rel="icon" type="image/png" sizes="48x48" href="/mdpd-app-icon-48.png?v=acrp54">
+<link rel="shortcut icon" href="/mdpd-favicon.ico?v=acrp54">
 <link rel="apple-touch-icon" sizes="180x180" href="/mdpd-app-icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest?v=mdpd-icons-53">
 <meta name="application-name" content="MDPD">
