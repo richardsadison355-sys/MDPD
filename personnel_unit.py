@@ -14,6 +14,13 @@ def migrate(c):
         if k not in cols:c.execute("ALTER TABLE personnel_rides ADD COLUMN "+k+" TEXT NOT NULL DEFAULT ''")
     if 'signature_status' not in cols:c.execute("ALTER TABLE personnel_rides ADD COLUMN signature_status TEXT NOT NULL DEFAULT 'Legacy record'")
     c.execute("""CREATE TABLE IF NOT EXISTS personnel_loa(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),author TEXT NOT NULL,start TEXT NOT NULL,return_date TEXT NOT NULL,reason TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'Pending',created TEXT NOT NULL,reviewer TEXT NOT NULL DEFAULT '',note TEXT NOT NULL DEFAULT '',reviewed TEXT NOT NULL DEFAULT '')""")
+    c.execute("""CREATE TABLE IF NOT EXISTS personnel_manual_loa(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER REFERENCES users(id),discord_id TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL,start TEXT NOT NULL,return_date TEXT NOT NULL,reason TEXT NOT NULL,
+        leave_type TEXT NOT NULL,contact_plan TEXT NOT NULL DEFAULT '',return_plan TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'Approved',created TEXT NOT NULL,reviewer TEXT NOT NULL,note TEXT NOT NULL,reviewed TEXT NOT NULL,
+        CHECK(user_id IS NOT NULL OR discord_id<>''))""")
+    c.execute('CREATE INDEX IF NOT EXISTS manual_loa_recipient ON personnel_manual_loa(user_id,discord_id)')
     c.execute('CREATE INDEX IF NOT EXISTS personnel_rides_recipient ON personnel_rides(target_id,discord_id)')
     c.execute('CREATE INDEX IF NOT EXISTS personnel_activity_owner ON personnel_activity_logs(user_id,id)')
 def active(u):
@@ -46,7 +53,10 @@ def state(c,u,levels,rows):
     # Make copies before decoding: non-trainers may share the same records.
     def unpack(rs):return [{**r,'details':json.loads(r['details']),'can_sign':bool(r.get('signature_status')=='Pending Signature' and r.get('author_id')!=u['id'] and ((r.get('target_id')==u['id'] and (not r.get('discord_id') or uid==r.get('discord_id'))) or (r.get('target_id') is None and uid and uid==r.get('discord_id'))))} for r in rs]
     people=rows(c,'SELECT id,display_name,fivem,rank,callsign FROM users WHERE active=1 AND deleted=0 AND id<>? ORDER BY callsign',(u['id'],)) if tr else []
-    return {'trainer':tr,'command':cmd,'rides':unpack(rides),'my_rides':unpack(my),'logs':unpack(logs),'queue':unpack(queue),'people':people,'loa':rows(c,'SELECT * FROM personnel_loa WHERE user_id=? ORDER BY id DESC',(u['id'],)),'loa_queue':rows(c,'SELECT * FROM personnel_loa ORDER BY id DESC') if cmd else []}
+    manual_mine=rows(c,"SELECT *, 'Manual' AS source FROM personnel_manual_loa WHERE user_id=? OR (user_id IS NULL AND discord_id<>'' AND discord_id=?) ORDER BY id DESC",(u['id'],uid))
+    manual_queue=rows(c,"SELECT *, 'Manual' AS source FROM personnel_manual_loa ORDER BY id DESC") if cmd else []
+    loa_people=rows(c,'SELECT id,display_name,fivem,rank,callsign FROM users WHERE active=1 AND deleted=0 AND id<>? ORDER BY callsign',(u['id'],)) if cmd else []
+    return {'trainer':tr,'command':cmd,'rides':unpack(rides),'my_rides':unpack(my),'logs':unpack(logs),'queue':unpack(queue),'people':people,'loa':sorted(rows(c,'SELECT * FROM personnel_loa WHERE user_id=? ORDER BY id DESC',(u['id'],))+manual_mine,key=lambda r:(r['created'],r['id']),reverse=True),'loa_queue':sorted(rows(c,'SELECT * FROM personnel_loa ORDER BY id DESC')+manual_queue,key=lambda r:(r['created'],r['id']),reverse=True) if cmd else [],'loa_people':loa_people}
 def create_ride(c,u,d,levels,require,one,integer,audit,now):
     require(trainer(c,u,levels),'Authorized FTO or Captain+ required.',403)
     detail=fields(d,RIDE_FIELDS,require)
@@ -91,8 +101,63 @@ def create_loa(c,u,d,require,audit,now):
     reason=d.get('reason','')
     require(isinstance(reason,str) and 3<=len(reason.strip())<=3000,'Enter a reason.',400)
     require(not c.execute("SELECT 1 FROM personnel_loa WHERE user_id=? AND status IN ('Pending','Approved') AND start<? AND return_date>?",(u['id'],end,start)).fetchone(),'Overlapping leave request.',409)
+    link=c.execute('SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],)).fetchone()
+    require(not manual_loa_overlap(c,u['id'],link[0] if link else '',start,end),'Overlapping approved manual leave.',409)
     rid=c.execute('INSERT INTO personnel_loa(user_id,author,start,return_date,reason,created) VALUES(?,?,?,?,?,?)',(u['id'],identity(u),start,end,reason.strip(),now())).lastrowid
     audit(c,u,'LOA requested','LOA-'+str(rid));return {'number':'LOA-'+str(rid)}
+def manual_loa_overlap(c,target,uid,start,end):
+    return c.execute("""SELECT 1 FROM personnel_manual_loa
+        WHERE status='Approved' AND start<? AND return_date>?
+        AND ((user_id IS NOT NULL AND user_id=?) OR (discord_id<>'' AND discord_id=?))""",(end,start,target,uid)).fetchone()
+def create_manual_loa(c,u,d,levels,require,one,integer,audit,now):
+    require(command_clearance(u,levels),'Captain+ required.',403)
+    mode=d.get('recipient_mode')
+    require(mode in ('account','discord'),'Choose a recipient method.',400)
+    t=None;uid=''
+    if mode=='account':
+        require(bool(d.get('target_id')),'Select a personnel account.',400)
+        t=one(c,'SELECT * FROM users WHERE id=? AND active=1 AND deleted=0',(integer(d,'target_id'),))
+        require(t and t['id']!=u['id'],'Select another active personnel account.',400)
+        link=c.execute('SELECT discord_id FROM discord_links WHERE user_id=?',(t['id'],)).fetchone()
+        uid=link[0] if link else ''
+    else:
+        uid=d.get('discord_id','')
+        require(isinstance(uid,str) and discord_auth.snow(uid.strip()),'Enter a valid Discord user ID.',400)
+        uid=uid.strip()
+        try:member=discord_auth.member(uid,fresh=True)
+        except discord_auth.DiscordError:require(False,'Discord user could not be verified in the ACRP server.',400)
+        require(not member.get('user',{}).get('bot'),'Select a human server member.',400)
+        t=one(c,'SELECT u.* FROM users u JOIN discord_links l ON l.user_id=u.id WHERE l.discord_id=? AND u.active=1 AND u.deleted=0',(uid,))
+        require(not t or t['id']!=u['id'],'Cannot authorize your own leave.',403)
+        require(not c.execute('SELECT 1 FROM discord_links WHERE user_id=? AND discord_id=?',(u['id'],uid)).fetchone(),'Cannot authorize your own leave.',403)
+    start,end=d.get('start',''),d.get('return_date','')
+    try:valid=date.fromisoformat(start)<date.fromisoformat(end) and len(start)==len(end)==10
+    except (ValueError,TypeError):valid=False
+    require(valid,'Return date must follow start date.',400)
+    kind=d.get('leave_type')
+    require(kind in ('Personal','Scheduled absence','Emergency','Administrative','Other'),'Choose a leave category.',400)
+    def field(k,label,minimum,maximum):
+        v=d.get(k,'')
+        require(isinstance(v,str) and minimum<=len(v.strip())<=maximum,'Complete '+label,400)
+        return v.strip()
+    reason=field('reason','leave reason',3,3000)
+    note=field('note','command authorization notes',3,3000)
+    contact=field('contact_plan','contact arrangements',0,1000)
+    returns=field('return_plan','return-to-duty instructions',0,1000)
+    require(d.get('certify')=='yes','Confirm command authorization.',400)
+    target=t['id'] if t else None
+    require(not manual_loa_overlap(c,target,uid,start,end),'Overlapping approved manual leave.',409)
+    if target is not None:
+        require(not c.execute("SELECT 1 FROM personnel_loa WHERE user_id=? AND status IN ('Pending','Approved') AND start<? AND return_date>?",(target,end,start)).fetchone(),'An overlapping personnel leave request already exists. Review the existing request instead.',409)
+    if t:author=identity(t)
+    else:
+        user=member.get('user',{})
+        author=str(member.get('nick') or user.get('global_name') or user.get('username') or 'Discord member')[:100]+' / Discord '+uid
+    stamp=now()
+    rid=c.execute("""INSERT INTO personnel_manual_loa(user_id,discord_id,author,start,return_date,reason,leave_type,contact_plan,return_plan,created,reviewer,note,reviewed)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",(target,uid,author,start,end,reason,kind,contact,returns,stamp,identity(u),note,stamp)).lastrowid
+    audit(c,u,'Manual LOA approved','MLOA-'+str(rid))
+    return {'number':'MLOA-'+str(rid)}
 def review_loa(c,u,d,levels,require,one,integer,audit,now):
     require(command_clearance(u,levels),'Captain+ required.',403)
     r=one(c,'SELECT * FROM personnel_loa WHERE id=?',(integer(d,'id'),))
@@ -100,6 +165,9 @@ def review_loa(c,u,d,levels,require,one,integer,audit,now):
     require(r['user_id']!=u['id'],'Independent review required.',403)
     decision,note=d.get('decision'),d.get('note','')
     require(decision in ('Approved','Denied') and isinstance(note,str) and 3<=len(note.strip())<=3000,'Select decision and enter notes.',400)
+    if decision=='Approved':
+        link=c.execute('SELECT discord_id FROM discord_links WHERE user_id=?',(r['user_id'],)).fetchone()
+        require(not manual_loa_overlap(c,r['user_id'],link[0] if link else '',r['start'],r['return_date']),'Overlapping approved manual leave.',409)
     require(c.execute("UPDATE personnel_loa SET status=?,reviewer=?,note=?,reviewed=? WHERE id=? AND status='Pending'",(decision,identity(u),note.strip(),now(),r['id'])).rowcount==1,'Already reviewed.',409)
     audit(c,u,'LOA '+decision,'LOA-'+str(r['id']));return {'number':'LOA-'+str(r['id'])}
 def create_log(c,u,d,require,audit,now):

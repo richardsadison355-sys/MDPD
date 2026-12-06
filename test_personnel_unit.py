@@ -54,3 +54,24 @@ deny(lambda:p.review_loa(c,f,{'id':'1','decision':'Approved','note':'Approved'},
 p.review_loa(c,cmd,{'id':'1','decision':'Approved','note':'Approved'},levels,req,one,integer,audit,now)
 assert p.state(c,o,levels,rows)['loa'][0]['status']=='Approved'
 print('Recipient signature and private LOA approval tests passed.')
+
+manual={'recipient_mode':'account','target_id':'2','start':'2026-12-20','return_date':'2026-12-25','leave_type':'Personal','reason':'Scheduled time away','note':'Command authorized','contact_plan':'Discord if available','return_plan':'Check in with command','certify':'yes'}
+deny(lambda:p.create_manual_loa(c,f,manual,levels,req,one,integer,audit,now),403)
+deny(lambda:p.create_manual_loa(c,cmd,{**manual,'target_id':'3'},levels,req,one,integer,audit,now),400)
+deny(lambda:p.create_manual_loa(c,cmd,{**manual,'start':'2026-12-11'},levels,req,one,integer,audit,now),409)
+assert p.create_manual_loa(c,cmd,manual,levels,req,one,integer,audit,now)['number']=='MLOA-1'
+assert any(r.get('source')=='Manual' and r['status']=='Approved' for r in p.state(c,o,levels,rows)['loa'])
+assert not p.state(c,other,levels,rows)['loa']
+deny(lambda:p.create_loa(c,o,{'start':'2026-12-21','return_date':'2026-12-22','reason':'Overlap'},req,audit,now),409)
+deny(lambda:p.create_manual_loa(c,cmd,manual,levels,req,one,integer,audit,now),409)
+external='123456789012345679'
+with patch.object(p.discord_auth,'member',return_value={'user':{'id':external,'username':'External member'},'roles':[]}):
+    assert p.create_manual_loa(c,cmd,{**manual,'recipient_mode':'discord','target_id':'','discord_id':external},levels,req,one,integer,audit,now)['number']=='MLOA-2'
+assert len(p.state(c,cmd,levels,rows)['loa_queue'])==3
+assert not p.state(c,f,levels,rows)['loa']
+c.execute('INSERT INTO discord_links VALUES(1,?)',(external,))
+assert p.state(c,f,levels,rows)['loa'][0]['discord_id']==external
+deny(lambda:p.create_loa(c,f,{'start':'2026-12-21','return_date':'2026-12-22','reason':'Overlap'},req,audit,now),409)
+p.migrate(c)
+assert len(p.state(c,cmd,levels,rows)['loa_queue'])==3
+print('Manual LOA authorization, account and Discord-only records, later linking, privacy, overlap prevention and migration tests passed.')
