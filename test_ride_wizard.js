@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const ctx={document:{addEventListener(){}},S:{user:{display_name:'Instructor',rank:'Captain',callsign:'1L-05'},personnel_unit:{trainer:true,people:[{id:2,display_name:'Officer',rank:'Officer',callsign:'1L-60'}],rides:[]}},esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),heading:()=>'',empty:s=>s};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('personnel_unit_ui.js','utf8'),ctx);
+const html=vm.runInContext('rideAlongView()',ctx);
+assert.equal((html.match(/data-ride-stage="/g)||[]).length,5);
+assert.match(html,/mdpd-official-logo\.png/);assert.match(html,/Ride-Along Protocol/);
+for(const name of ['target_id','discord_id','session_date','start','end','timezone','location','unit','objectives','activities','observations','coaching','outcome','certify'])assert.match(html,new RegExp('name="'+name+'"'));
+assert.match(html,/data-endpoint="personnel-ride-create"/);
+assert.match(html,/Submit &amp; request signature/);
+ctx.S.personnel_unit.trainer=false;
+assert.doesNotMatch(vm.runInContext('rideAlongView()',ctx),/id="ride-create"/);
+console.log('Ride-along five-step form, logo, protocol, field compatibility and instructor-only creation tests passed.');
