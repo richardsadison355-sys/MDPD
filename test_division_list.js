@@ -33,3 +33,7 @@ assert(writtenForm.includes('data-written-page="1"')&&writtenForm.includes('data
 const quizPage=vm.runInContext("divisionQuizPage({division:'k9',position:0,total:20,question:['a','Question',['A','B','C']]})",ctx);
 assert(quizPage.includes('name="answer_confirm"')&&quizPage.includes('data-quiz-eliminate')&&!quizPage.includes('data-written-next'));
 console.log('Two written steps, quiz warning, study guide, answer confirmation and elimination controls render correctly.');
+
+ctx.S={division_list:{eligible:true,divisions:[],catalog:[{id:'swat',name:'SWAT'}]},division_applications:{eligible:true,templates:[{id:'swat',name:'SWAT'}],records:[{id:5,division:'swat',status:'Approved'}]}};
+const noRole=vm.runInContext("divisionDetailView('swat')",ctx);
+assert(noRole.includes('View application')&&noRole.includes('matching Discord division role')&&!noRole.includes('/api/division-pdf/')&&!noRole.includes('data-form-open'));

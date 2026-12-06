@@ -5,7 +5,7 @@ def rep(s,a,b):
 p=Path('app.py');s=p.read_text()
 s=rep(s,'import discord_auth\n','import discord_auth\nimport division_center\nimport police_report_pdf\n')
 s=rep(s,"                if method=='GET' and path=='/api/roster.pdf':","                if method=='GET' and path.startswith('/api/police-report-pdf/'):\n                    return police_report_pdf.serve(self,c,u,ROLE_LEVELS,path,require,one,rows,integer)\n                if method=='GET' and path in ('/api/division-center','/api/division-list'):\n                    return division_center.serve_center(self,c,u,ROLE_LEVELS,require)\n                if method=='GET' and path.startswith('/api/division-list/'):\n                    return division_center.serve_detail(self,c,u,ROLE_LEVELS,path,require)\n                if method=='GET' and path.startswith('/api/division-pdf/'):\n                    return division_center.serve(self,c,u,ROLE_LEVELS,path,require)\n                if method=='GET' and path=='/api/roster.pdf':")
-s=rep(s,"        out['fto']=fto.state(c,u,ROLE_LEVELS,rows)","        out['division_list']=division_center.state(c,u,ROLE_LEVELS)\n        out['fto']=fto.state(c,u,ROLE_LEVELS,rows)")
+s=rep(s,"        out['fto']=fto.state(c,u,ROLE_LEVELS,rows)","        out['division_list']=division_center.state(c,u,ROLE_LEVELS,fresh=True)\n        out['fto']=fto.state(c,u,ROLE_LEVELS,rows)")
 p.write_text(s)
 p=Path('static/app.js');s=p.read_text()
 s=rep(s,"case 'Radio SOP':","case 'Division List':return divisionCenterView();\ncase 'Radio SOP':")
@@ -52,7 +52,7 @@ p=Path('static/style.css');p.write_text(p.read_text()+'.division-tiles{display:g
 p=Path('app.py');s=p.read_text()
 s=rep(s,'import division_center\n','import division_center\nimport division_applications\n')
 s=rep(s,'        police_review.migrate(c)','        police_review.migrate(c)\n        division_applications.migrate(c)')
-s=rep(s,"        out['division_list']=division_center.state(c,u,ROLE_LEVELS)","        out['division_list']=division_center.state(c,u,ROLE_LEVELS)\n        out['division_applications']=division_applications.state(c,u,ROLE_LEVELS,rows)")
+s=rep(s,"        out['division_list']=division_center.state(c,u,ROLE_LEVELS,fresh=True)","        out['division_list']=division_center.state(c,u,ROLE_LEVELS,fresh=True)\n        out['division_applications']=division_applications.state(c,u,ROLE_LEVELS,rows)")
 s=rep(s,"        if a=='police-report-create':","        if a=='division-application-submit':\n            return division_applications.submit(c,u,d,ROLE_LEVELS,require,audit,now)\n        if a=='division-application-review':\n            return division_applications.review(c,u,d,ROLE_LEVELS,require,audit,now,one,integer)\n        if a=='police-report-create':")
 p.write_text(s)
 p=Path('static/style.css');p.write_text(p.read_text()+'''

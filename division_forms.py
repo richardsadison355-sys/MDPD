@@ -31,6 +31,7 @@ def state(c,u,levels,rows,division_state=None):
     allowed=[x['id'] for x in division_state['divisions']] if division_state is not None else access(c,u,levels)[0]
     templates=[{'division':k,'name':DIVISIONS[k][0],'kind':kind,'title':FORMS[kind][0],'fields':fields(k,kind)} for k in allowed for kind in BASE]
     records=rows(c,'SELECT * FROM division_form_records WHERE user_id=? ORDER BY id DESC',(u['id'],))
+    records=[r for r in records if r['division'] in allowed]
     queue=rows(c,'SELECT * FROM division_form_records ORDER BY id DESC',()) if command else []
     for r in records+queue:r['answers']=json.loads(r['answers'])
     return {'command':command,'templates':templates,'records':records,'review_queue':queue}

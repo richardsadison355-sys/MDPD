@@ -46,20 +46,28 @@ class Unlinked:
     def execute(self,*args):return self
     def fetchall(self):return []
     def fetchone(self):return None
+from contextlib import contextmanager
+@contextmanager
+def command_roles(rank,ids=None):
+    with patch.object(d.discord_auth,'member',return_value={'roles':ids if ids is not None else [str(i+3) for i in range(5)],'user':{}}),patch.object(d.discord_auth,'rank_for',return_value=rank),patch.object(d.discord_auth,'role_catalog',return_value=rs):
+        yield
 for rank in ('Captain','Police Commander','Deputy Chief','Assistant Chief of Police','Chief'):
     command={'id':1,'rank':rank,'level':levels[rank],'active':1}
-    # A command account needs no Discord API or database lookup for divisions.
-    assert d.access(None,command,levels,True)[0]==list(d.DIVISIONS)
-    response=Response()
-    d.serve_center(response,None,command,levels,require)
-    html=response.wfile.getvalue().decode()
-    assert response.status==200 and 'COMMAND CLEARANCE' in html
-    assert html.count('Fillable PDF template')==35 and html.count('Read-only division reference')==10
-    for key in d.DIVISIONS:
+    assert d.access(Unlinked(),command,levels,True)[0]==[]
+    with command_roles(rank):
+        assert d.access(DB(),command,levels,True)[0]==list(d.DIVISIONS)
         response=Response()
-        d.serve(response,None,command,levels,'/api/division-pdf/'+key+'/application.pdf',require)
-        assert response.status==200 and response.headers['Content-Type']=='application/pdf'
-        assert response.wfile.getvalue().startswith(b'%PDF-')
+        d.serve_center(response,DB(),command,levels,require)
+        html=response.wfile.getvalue().decode()
+        assert response.status==200 and 'COMMAND CLEARANCE' in html
+        assert html.count('Fillable PDF template')==35 and html.count('Read-only division reference')==10
+        for key in d.DIVISIONS:
+            response=Response()
+            d.serve(response,DB(),command,levels,'/api/division-pdf/'+key+'/application.pdf',require)
+            assert response.status==200 and response.headers['Content-Type']=='application/pdf'
+            assert response.wfile.getvalue().startswith(b'%PDF-')
+    with command_roles(rank,['5']):
+        assert d.access(DB(),command,levels,True)[0]==['swat']
 assert d.access(Unlinked(),{'id':1,'rank':'LT','level':4},levels,True)[0]==[]
 assert d.access(Unlinked(),{'id':1,'rank':'Officer','level':7},levels,True)[0]==[]
 assert d.access(Unlinked(),{'id':1,'rank':'Captain','level':4},levels,True)[0]==[]
@@ -80,22 +88,24 @@ for path in ('/api/division-pdf/swat/application.pdf','/api/division-pdf/k9/appl
 print('Captain+ command clearance, all five division PDF endpoints, non-command isolation and logged-out denial passed.')
 
 from division_access_docs import DOCUMENTS
-for key in d.DIVISIONS:
-    for kind in DOCUMENTS:
-        response=Response()
-        d.serve(response,None,{'id':1,'rank':'Captain','level':5},levels,'/api/division-pdf/'+key+'/'+kind+'.pdf',require)
-        assert response.status==200 and response.wfile.getvalue().startswith(b'%PDF-')
+with command_roles('Captain'):
+    for key in d.DIVISIONS:
+        for kind in DOCUMENTS:
+            response=Response()
+            d.serve(response,DB(),{'id':1,'rank':'Captain','level':5},levels,'/api/division-pdf/'+key+'/'+kind+'.pdf',require)
+            assert response.status==200 and response.wfile.getvalue().startswith(b'%PDF-')
 print('All ten divisional SOP and rank structure PDF endpoints passed.')
 
 # The directory and division-specific routes must not mix documents.
-for key in d.DIVISIONS:
-    response=Response()
-    d.serve_detail(response,None,{'id':1,'rank':'Captain','level':5},levels,'/api/division-list/'+key,require)
-    html=response.wfile.getvalue().decode()
-    assert response.status==200 and 'Division List' in html
-    assert '/api/division-pdf/'+key+'/division-sop.pdf' in html
-    assert '/api/division-pdf/'+key+'/rank-structure.pdf' in html
-    assert all('/api/division-pdf/'+other+'/' not in html for other in d.DIVISIONS if other!=key)
+with command_roles('Captain'):
+    for key in d.DIVISIONS:
+        response=Response()
+        d.serve_detail(response,DB(),{'id':1,'rank':'Captain','level':5},levels,'/api/division-list/'+key,require)
+        html=response.wfile.getvalue().decode()
+        assert response.status==200 and 'Division List' in html
+        assert '/api/division-pdf/'+key+'/division-sop.pdf' in html
+        assert '/api/division-pdf/'+key+'/rank-structure.pdf' in html
+        assert all('/api/division-pdf/'+other+'/' not in html for other in d.DIVISIONS if other!=key)
 with patch.object(d.discord_auth,'member',return_value={'roles':['3'],'user':{}}),patch.object(d.discord_auth,'rank_for',return_value='Officer'),patch.object(d.discord_auth,'role_catalog',return_value=rs):
     d.serve_detail(Response(),DB(),person,levels,'/api/division-list/k9',require)
     try:d.serve_detail(Response(),DB(),person,levels,'/api/division-list/swat',require)
@@ -103,7 +113,7 @@ with patch.object(d.discord_auth,'member',return_value={'roles':['3'],'user':{}}
     else:raise AssertionError('Unauthorized division detail')
 print('Division List and individual division route isolation tests passed.')
 
-# Actual database checks: application acceptance alone opens only the approved division.
+# Actual database checks: approved application plus matching Discord role required.
 import sqlite3
 import division_applications as apps
 c=sqlite3.connect(':memory:')
@@ -117,12 +127,25 @@ try:d.serve(Response(),c,person,levels,'/api/division-pdf/k9/division-sop.pdf',r
 except HTTPError as exc:assert exc.args[0]==403
 else:raise AssertionError('Pending applicant accessed PDF')
 c.execute("UPDATE division_applications SET status='Approved' WHERE user_id=1")
-assert d.access(c,person,levels)[0]==['k9']
+assert d.access(c,person,levels)[0]==[]
 assert d.access(c,{**person,'id':2},levels)[0]==[]
-d.serve(Response(),c,person,levels,'/api/division-pdf/k9/division-sop.pdf',require)
-try:d.serve(Response(),c,person,levels,'/api/division-pdf/swat/division-sop.pdf',require)
-except HTTPError as exc:assert exc.args[0]==403
-else:raise AssertionError('Cross-division PDF access')
+c.execute("INSERT INTO discord_links VALUES(1,'123456789012345678')")
+with command_roles('Officer',[]):
+    assert d.access(c,person,levels,True)[0]==[]
+    try:d.serve(Response(),c,person,levels,'/api/division-pdf/k9/division-sop.pdf',require)
+    except HTTPError as exc:assert exc.args[0]==403
+    else:raise AssertionError('Missing Discord role allowed PDF access')
+with command_roles('Officer',['5']):
+    assert d.access(c,person,levels,True)[0]==[]
+with command_roles('Officer',['3','5']):
+    assert d.access(c,person,levels,True)[0]==['k9']
+    d.serve(Response(),c,person,levels,'/api/division-pdf/k9/division-sop.pdf',require)
+    try:d.serve(Response(),c,person,levels,'/api/division-pdf/swat/division-sop.pdf',require)
+    except HTTPError as exc:assert exc.args[0]==403
+    else:raise AssertionError('Cross-division PDF access')
+with command_roles('Officer',[]):
+    assert d.access(c,person,levels,True)[0]==[]
+c.execute("DELETE FROM discord_links")
 print('Pending, approved, cross-account and cross-division application gates passed.')
 
 # Recruitment catalog contains all five names but never protected resources.
@@ -132,7 +155,7 @@ for rank,level in all_ranks.items():
     result=d.state(c,u,all_ranks)
     assert result['eligible']==(level>=2)
     assert len(result['catalog'])==(5 if level>=2 else 0)
-    assert len(result['divisions'])==(5 if level>=5 else 0)
+    assert len(result['divisions'])==0
     assert all(set(x)=={'id','name'} for x in result['catalog'])
 assert not d.state(c,{'id':2,'rank':'Probie','level':7},all_ranks)['catalog']
 assert not d.state(c,{'id':2,'rank':'Officer','level':1},all_ranks)['catalog']
