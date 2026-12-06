@@ -10,3 +10,11 @@ assert.match(html,/Submit &amp; request signature/);
 ctx.S.personnel_unit.trainer=false;
 assert.doesNotMatch(vm.runInContext('rideAlongView()',ctx),/id="ride-create"/);
 console.log('Ride-along five-step form, logo, protocol, field compatibility and instructor-only creation tests passed.');
+
+ctx.S.personnel_unit.loa=[];
+const loa=vm.runInContext('loaPersonnelView()',ctx);
+assert.match(loa,/data-loa-open/);assert.match(loa,/<dialog id="loa-request-dialog"/);assert.equal((loa.match(/data-loa-stage="/g)||[]).length,4);assert.match(loa,/data-endpoint="personnel-loa-create"/);
+for(const k of ['start','return_date','reason'])assert.match(loa,new RegExp('name="'+k+'"'));
+assert.match(loa,/data-loa-submit hidden/);assert.match(loa,/data-loa-confirm/);assert.match(loa,/My Requests/);
+assert.equal(vm.runInContext("loaDuration('2026-12-06','2026-12-09')",ctx),3);assert.equal(vm.runInContext("loaDuration('2026-12-09','2026-12-06')",ctx),0);assert.equal(vm.runInContext("loaDuration('2026-12-06','2026-12-06')",ctx),0);
+console.log('Closed LOA dialog, four-step form, original submission fields and leave duration checks passed.');
