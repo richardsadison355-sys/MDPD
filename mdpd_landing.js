@@ -3,7 +3,7 @@ function mdpdExecutiveDirectory(){
  const staff=[['Chief of Police','J. Prince','1L-01','Department Oversight','JP'],['Assistant Chief','Vacant','1L-02','Head of Administration',''],['Deputy Chief','Vacant','1L-03','Head of Personnel',''],['Commander','A. Richards','1L-04','Human Resources CO','AR'],['Captain','Vacant','1L-05','Patrol Operations CO',''],['Captain','Vacant','1L-06','Field Training Operations CO','']];
  return '<section class="mdpd-executive" id="executive-staff"><small class="landing-kicker">OFFICE OF COMMAND STAFF</small><h2>Meet our leadership</h2><p>Executive leadership overseeing our roleplay department and personnel.</p><div class="landing-leaders">'+[staff[0],staff[3]].map(x=>'<article><div class="landing-initials">'+x[4]+'</div><div><small>'+x[0]+'</small><h3>'+x[1]+'</h3><p>'+x[2]+' · ACTIVE</p><p>'+x[3]+'</p></div></article>').join('')+'</div><h3>Executive staff directory</h3><div class="landing-directory">'+staff.map(x=>'<article><div><strong>'+x[0]+'</strong><small>'+x[3]+'</small></div><div><strong>'+x[1]+'</strong><small>'+x[2]+'</small></div><span class="'+(x[4]?'filled':'')+'">'+(x[4]?'Active':'Vacant')+'</span></article>').join('')+'</div></section>';
 }
-function mdpdLandingNav(){return '<nav class="landing-nav" aria-label="Public navigation"><a href="#mdpd-home">Home</a><a href="#department-services">Department</a><a href="#executive-staff">Executive Staff</a><a href="/api/mdpd-apply">Apply for MDPD</a><a class="landing-login-link" href="#mdpd-sign-in">Personnel Login</a></nav>'}
+function mdpdLandingNav(){return '<nav class="landing-nav" aria-label="Public navigation"><a href="#mdpd-home">Home</a><a href="#about-mdpd">About MDPD</a><a href="#department-services">Department</a><a href="#executive-staff">Executive Staff</a><a href="/api/mdpd-apply">Apply for MDPD</a><a class="landing-login-link" href="#mdpd-sign-in" data-landing-login>Personnel Login</a></nav>'}
 function mdpdModernLanding(){
  const hero=document.querySelector('.public .hero');if(!hero||hero.dataset.mdpdLanding)return;
  const panel=hero.querySelector('.panel');if(!panel||!hero.querySelector('a[href="/api/mdpd-apply"]'))return;
@@ -12,21 +12,40 @@ function mdpdModernLanding(){
  hero.dataset.mdpdLanding='yes';hero.id='mdpd-home';hero.classList.add('landing-hero');root.classList.add('landing-public');
  const nav=document.createElement('div');nav.className='landing-nav-wrap';nav.innerHTML=mdpdLandingNav();header.append(nav);
 
- // Retain the actual sign-in DOM and its delegated handlers, but separate it from the hero.
- const signIn=document.createElement('section');signIn.className='landing-signin-section';signIn.id='mdpd-sign-in';
- signIn.innerHTML='<div class="landing-signin-copy"><small class="landing-kicker">PERSONNEL ACCESS</small><h2>Welcome back.</h2><p>Sign in to your departmental workspace to access your records, training and operational resources.</p><p>Use your linked Discord account or your existing portal credentials.</p></div>';
- panel.removeAttribute('id');panel.classList.add('landing-auth');signIn.append(panel);
+ // Move the real authentication controls into a closed native dialog; do not duplicate forms.
+ const signIn=document.createElement('dialog');signIn.className='landing-login-dialog';signIn.id='mdpd-sign-in';signIn.setAttribute('aria-labelledby','landing-login-title');
+ signIn.innerHTML='<div class="landing-login-shell"><aside class="landing-login-brand"><img src="/mdpd-official-logo.png" alt="MDPD logo"><small>ATLANTIC COAST ROLEPLAY</small><h2>Miami-Dade<br>Police Department</h2><p>Official personnel access</p><div class="landing-login-rule"></div><p>Professionalism. Integrity. Accountability.</p><small>Fictional roleplay community</small></aside><section class="landing-login-content"><button type="button" class="landing-login-close" data-landing-login-close aria-label="Close personnel login">×</button><small class="landing-kicker">PERSONNEL PORTAL</small><h2 id="landing-login-title">Welcome back.</h2><p>Sign in to your departmental account.</p><div class="landing-login-controls"></div></section></div>';
+ panel.removeAttribute('id');panel.classList.add('landing-auth','landing-auth-modal');
+ signIn.querySelector('.landing-login-controls').append(panel);
+ const loginForm=panel.querySelector('form:has(input[type="password"])');if(loginForm)loginForm.classList.add('landing-local-form');
+ // The original Discord login block and password form remain untouched.
  for(const child of [...hero.children])child.hidden=true;
  const intro=document.createElement('section');intro.className='landing-intro';intro.innerHTML='<img src="/mdpd-official-logo.png" alt="MDPD logo"><small class="landing-kicker">ATLANTIC COAST ROLEPLAY</small><h1>Your department.<br><span>Connected.</span></h1><p>Welcome to the Miami-Dade Police Department Personnel Portal. Access training, departmental resources and personnel services in one dedicated roleplay workspace.</p><p class="landing-motto">Professionalism · Integrity · Accountability</p>';
  hero.prepend(intro);
  for(const c of panel.querySelectorAll('.mdpd-recruitment-cta'))c.hidden=true;
  const content=document.createElement('div');content.className='landing-leadership';
  content.innerHTML='<div class="landing-values"><small>BUILT FOR OUR ROLEPLAY COMMUNITY</small><div><span>Personnel services</span><span>Field training</span><span>Police operations</span><span>Command oversight</span></div></div><section class="landing-features" id="department-services"><small class="landing-kicker">DEPARTMENT SERVICES</small><h2>Everything your department needs</h2><p>One organized portal for officers, field training personnel and command staff.</p><div class="landing-feature-grid"><article><div class="landing-preview"><span>PERSONNEL DIRECTORY</span><i></i><i></i><i></i><i></i></div><div class="landing-feature-copy"><h3>Personnel services</h3><p>Access your personnel profile, roster, leave records and departmental documentation after signing in.</p></div></article><article><div class="landing-preview training-preview"><span>FIELD TRAINING</span><div class="landing-preview-steps"><b>01</b><b>02</b><b>03</b></div><i></i><i></i></div><div class="landing-feature-copy"><h3>Training & development</h3><p>Review training resources, ride-along evaluations and authorized field training workflows.</p></div></article><article><div class="landing-preview operations-preview"><span>POLICE OPERATIONS</span><i></i><i></i><i></i><i></i></div><div class="landing-feature-copy"><h3>Operational resources</h3><p>Find policies, report writing, divisional resources and other authorized roleplay tools.</p></div></article></div></section>'+mdpdExecutiveDirectory();
- content.append(signIn);
- const footer=document.createElement('footer');footer.innerHTML='MIAMI-DADE POLICE DEPARTMENT · ATLANTIC COAST ROLEPLAY<br>Fictional roleplay community. Not affiliated with any real law enforcement agency.';content.append(footer);hero.after(content);
+ const about=document.createElement('div');about.innerHTML=mdpdLandingAbout();content.prepend(about.firstElementChild);
+
+ const footer=document.createElement('footer');footer.innerHTML='MIAMI-DADE POLICE DEPARTMENT · ATLANTIC COAST ROLEPLAY<br>Fictional roleplay community. Not affiliated with any real law enforcement agency.';content.append(footer);hero.after(content);root.append(signIn);
+ // A failed Discord round-trip returns the user to their sign-in dialog so they can read the existing error.
+ if(new URLSearchParams(location.search).get('discord_status')&&signIn.querySelector('.discord-login .notice'))signIn.showModal();
  for(const section of root.querySelectorAll('.public-features'))if(!section.contains(content)&&!section.contains(panel))section.hidden=true;
 }
 if(typeof document!=='undefined'){
  const startLanding=()=>{mdpdModernLanding();new MutationObserver(mdpdModernLanding).observe(document.body,{childList:true,subtree:true})};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startLanding,{once:true});else startLanding();
+}
+
+function mdpdLandingAbout(){
+ return '<section class="landing-about" id="about-mdpd"><div class="landing-about-intro"><small class="landing-kicker">ABOUT OUR DEPARTMENT</small><h2>About MDPD</h2><p>The Miami-Dade Police Department is a fictional law enforcement department within Atlantic Coast Roleplay. Our community is built around organized, immersive policing roleplay, professional conduct and a supportive environment for members to develop their skills.</p><p>From cadets to command staff, members work within a structured chain of command, participate in training and follow departmental roleplay procedures. The personnel portal brings our department resources together in one place.</p></div><div class="landing-about-grid"><article><small>01 · OUR MISSION</small><h3>Professional roleplay</h3><p>Promote respectful, consistent and engaging law enforcement roleplay through clear standards and teamwork.</p></article><article><small>02 · OUR PEOPLE</small><h3>Training & growth</h3><p>Support personnel development through academy instruction, field training, feedback and leadership opportunities.</p></article><article><small>03 · OUR STANDARDS</small><h3>Accountability</h3><p>Encourage responsibility, clear communication, fair review and adherence to community and departmental policies.</p></article></div><p class="landing-about-disclaimer">MDPD in Atlantic Coast Roleplay is a fictional community and is not affiliated with any real law enforcement agency.</p></section>';
+}
+if(typeof document!=='undefined'){
+ document.addEventListener('click',e=>{
+  const open=e.target.closest?.('[data-landing-login]'),close=e.target.closest?.('[data-landing-login-close]');
+  if(!open&&!close)return;const dialog=document.getElementById('mdpd-sign-in');if(!dialog)return;
+  e.preventDefault();
+  if(open&&!dialog.open)dialog.showModal();
+  if(close&&dialog.open)dialog.close();
+ });
 }
