@@ -80,7 +80,10 @@
 .landing-banner-only{width:100%;max-width:none!important;margin:0!important;padding:0!important}
 .landing-banner-only .mdpd-home-banner{display:block!important;width:100%!important;max-width:none!important;height:auto!important;max-height:none!important;object-fit:contain!important;margin:0!important;border-radius:0!important;aspect-ratio:auto!important}
 .landing-sr-only{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap!important;margin:0!important;padding:0!important}
-.landing-public:not(.landing-login-route) .public-banner:not([hidden]){display:block!important}
+/* Legacy community banner is removed from the public homepage. */
 .landing-public.landing-login-route [hidden]{display:none!important}
 
 .landing-public .public-banner[hidden],.landing-public .landing-hero[hidden],.landing-public .landing-login-page[hidden]{display:none!important}
+
+.landing-contact{scroll-margin-top:125px;border-top:1px solid #e4e8e1;text-align:center;padding:48px 0 56px}.landing-public .landing-contact h2{color:#172c22!important;font-size:clamp(28px,4vw,42px);letter-spacing:-.035em;margin:12px 0}.landing-contact>p{color:#68746c!important;line-height:1.65;max-width:700px;margin:0 auto 24px}.landing-contact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:880px;margin:26px auto;text-align:left}.landing-contact-grid article{background:#f7f9f5;border:1px solid #dce5da;border-radius:10px;padding:24px}.landing-public .landing-contact-grid h3{color:#173b29!important;margin:0 0 10px}.landing-contact-grid p{color:#68746c!important;line-height:1.65;margin:0}.landing-contact-discord{display:inline-flex;align-items:center;justify-content:center;min-height:46px;background:#17435e;color:white!important;font-weight:700;padding:12px 22px;border-radius:7px;text-decoration:none!important}.landing-contact-discord:hover{background:#285b76}.landing-contact .landing-contact-note{font-size:12px;margin-top:18px}.landing-quicklinks a:last-child{grid-column:auto}
+@media(max-width:750px){.landing-contact{scroll-margin-top:160px;padding:32px 0}.landing-contact-grid{grid-template-columns:1fr}.landing-contact-discord{font-size:13px}}
