@@ -2,7 +2,7 @@ from pathlib import Path
 import re
 p=Path('static/app.js');p.write_text(p.read_text()+'\n'+Path('mdpd_landing.js').read_text())
 p=Path('static/style.css');p.write_text(p.read_text()+'\n'+Path('mdpd_landing.css').read_text())
-p=Path('static/index.html');s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=single-banner-68',s);s=re.sub(r'/style\.css\?v=[^"\x27 ]+','/style.css?v=single-banner-68',s);p.write_text(s)
+p=Path('static/index.html');s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=single-banner-69',s);s=re.sub(r'/style\.css\?v=[^"\x27 ]+','/style.css?v=single-banner-69',s);p.write_text(s)
 
 # Bundle the uploaded artwork at its original aspect ratio and provide a public image route.
 from PIL import Image

@@ -32,10 +32,14 @@ function mdpdModernLanding(){
 
  // The original Discord login block and password form remain untouched.
  for(const child of [...hero.children])child.hidden=true;
- const intro=document.createElement('section');intro.className='landing-intro landing-banner-only';intro.innerHTML='<h1 class="landing-sr-only">Miami-Dade Police Department — Atlantic Coast Roleplay</h1><img class="mdpd-home-banner" src="/mdpd-homepage-banner.jpg?v=68" width="2048" height="682" alt="Miami-Dade Police Department, Atlantic Coast Roleplay — Service, Integrity, Professionalism, Community" fetchpriority="high">';
+ const intro=document.createElement('section');intro.className='landing-intro landing-banner-only';intro.innerHTML='<h1 class="landing-sr-only">Miami-Dade Police Department — Atlantic Coast Roleplay</h1><img class="mdpd-home-banner" src="/mdpd-homepage-banner.jpg?v=69" width="2048" height="682" alt="Miami-Dade Police Department, Atlantic Coast Roleplay — Service, Integrity, Professionalism, Community" fetchpriority="high">';
  hero.prepend(intro);
  // Preserve the existing ACRP community banner above the department hero; suppress repeated department artwork below it.
- for(const el of root.querySelectorAll('.public-banner')){if(el!==hero&&!el.contains(hero)&&!el.contains(panel)){el.hidden=false;}}
+ const communityBanners=[...root.querySelectorAll('.public-banner')].filter(el=>el!==hero&&!el.contains(hero)&&!el.contains(panel)&&!hero.contains(el));
+ const communityBanner=communityBanners.find(el=>/acrp|atlantic.coast/i.test([el.textContent,...[...el.querySelectorAll('img')].map(im=>im.alt+' '+im.getAttribute('src'))].join(' ')))||communityBanners[0];
+ for(const el of communityBanners)el.hidden=el!==communityBanner;
+ if(communityBanner){communityBanner.hidden=false;hero.before(communityBanner);}
+
 
  for(const c of panel.querySelectorAll('.mdpd-recruitment-cta'))c.hidden=true;
  const content=document.createElement('div');content.className='landing-leadership';

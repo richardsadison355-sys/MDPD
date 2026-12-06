@@ -7,3 +7,5 @@ const about=vm.runInContext('mdpdLandingAbout()',c);assert(nav.includes('#about-
 assert.equal((nav.match(/data-landing-login/g)||[]).length,1);assert(source.includes('header.replaceChildren(brandLink)'));assert(source.includes("autocomplete='current-password'"));assert(fs.readFileSync('mdpd_landing.css','utf8').includes('min-height:680px'));console.log('Single public login action and spacious authentication layout checks passed.');
 
 assert.equal((source.match(/class="mdpd-home-banner"/g)||[]).length,1);assert(source.includes('width="2048" height="682"'));assert(source.includes("root.querySelectorAll('.public-banner')"));console.log('Single uploaded homepage hero and preserved community banner checks passed.');
+
+assert(source.includes('el.hidden=el!==communityBanner'));assert(source.includes('hero.before(communityBanner)'));assert(fs.readFileSync('mdpd_landing.css','utf8').includes('.public-banner[hidden]'));console.log('Single community banner above the MDPD hero; duplicate banners hidden.');
