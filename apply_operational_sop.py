@@ -32,7 +32,7 @@ s=rep(s,"        out['personnel_unit']=personnel_unit.state(c,u,ROLE_LEVELS,rows
         for key in ('version','revision','pages','updated'):
             record=one(c,"SELECT value FROM settings WHERE key=?",('operational_sop_'+key,))
             out['operational_sop'][key]=record['value'] if record else None''')
-s=rep(s,"                if method=='GET' and (path=='/api/sop-original.pdf'",'''                if method=='GET' and path in ('/api/operational-sop.pdf','/api/sop-original.pdf'):
+s=rep(s,"                if method=='GET' and (path=='/api/sop-original.pdf'","""                if method=='GET' and path in ('/api/operational-sop.pdf','/api/sop-original.pdf'):
                     record=one(c,"SELECT value FROM settings WHERE key='operational_sop_pdf'")
                     if record:
                         data=base64.b64decode(record['value'],validate=True)
@@ -41,7 +41,7 @@ s=rep(s,"                if method=='GET' and (path=='/api/sop-original.pdf'",''
                         self.send_header('Cache-Control','private, no-store'); self.send_header('X-Content-Type-Options','nosniff')
                         self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data); return
                     if path=='/api/operational-sop.pdf': raise APIError('Operational SOP not yet published.',404)
-                if method=='GET' and (path=='/api/sop-original.pdf'''')
+                if method=='GET' and (path=='/api/sop-original.pdf'""")
 p.write_text(s)
 p=Path('static/app.js');s=p.read_text()
 s=rep(s,'${view()}</main>','${page==="SOP Library"?operationalSopLibrary():view()}</main>')
