@@ -31,7 +31,8 @@ async function prepareProfileAvatar(file){
 }
 const managementNavigation=[
  ['Workspace',[['Overview','Dashboard'],['Messages','Inbox']]],
- ['Personnel',[['Roster','Roster'],['Attendance','Attendance'],['Activity','Activity Records'],['Leave Requests','Leave Requests'],['LOA Requests','Leave Requests'],['Promotions','Promotion Requests'],['Promotion Requests','Promotion Requests'],['Training Scores','Training Records']]],
+ ['Personnel',[['Roster','Roster'],['Attendance','Attendance'],['Activity','Activity Records'],['Leave Requests','Leave Requests'],['LOA Requests','Leave Requests'],['Training Scores','Training Records']]],
+ ['Command',[['Promotions','Promotion Requests'],['Promotion Requests','Promotion Requests']]],
  ['Personnel / Unit',[['Ride Along','Ride Along'],['LOA Personnel','LOA Personnel'],['Activity Log','Activity Log'],['Activity Log Review','Activity Log Review']]],
  ['Police Operations',[['Division List','Division List'],['Reports','Police Reports'],['Report Review','Report Review'],['Radio SOP','Radio Procedures'],['SOP Library','Policy Library']]],
  ['Training & Development',[['Evaluation Writing','Field Training Evaluations'],['Training SOP','Training Handbook']]],
@@ -40,6 +41,7 @@ const managementNavigation=[
 const managementNames={...Object.fromEntries(managementNavigation.flatMap(([,items])=>items)),'My Profile':'Profile Settings','My Files':'My Personnel File'};
 let managementScroll=0;
 let managementSearch='';
+const mdpdCollapsedCategories=new Set();
 function legacyApplicationTab(id){
  const label=String(id||'').trim().toLowerCase().replace(/[\s_-]+/g,' ');
  return /^(applications?|applications? (center|centre|forms?|portal|hub|tab)|microsoft forms?( (applications?|apps?|portal))?|ms forms?|external applications?|department applications?)$/.test(label);
@@ -56,7 +58,7 @@ function modernNavigation(){
   rosterButton=document.createElement('button');rosterButton.type='button';rosterButton.className='navbtn';rosterButton.dataset.action='nav';rosterButton.dataset.id='Roster';rosterButton.textContent='Roster';
   const existingMenu=side.querySelector('.management-menu');
   if(existingMenu){
-   let personnel=[...existingMenu.querySelectorAll('.management-section')].find(x=>x.querySelector('.management-section-label')?.textContent==='Personnel');
+   let personnel=[...existingMenu.querySelectorAll('.management-section')].find(x=>x.querySelector('.management-section-label')?.dataset.category==='Personnel');
    if(!personnel){personnel=document.createElement('section');personnel.className='management-section';const label=document.createElement('div');label.className='management-section-label';label.textContent='Personnel';personnel.append(label);existingMenu.append(personnel)}
    personnel.append(rosterButton);
   }else side.append(rosterButton);
@@ -82,7 +84,8 @@ function modernNavigation(){
   function section(name,entries){
    if(!entries.length)return;
    const block=document.createElement('section');block.className='management-section';
-   const label=document.createElement('div');label.className='management-section-label';label.textContent=name;block.append(label);
+   const label=document.createElement('button');label.type='button';label.className='management-section-label';label.textContent=name;label.style.cssText='width:100%;text-align:left;cursor:pointer;background:transparent;border:0;color:inherit';block.append(label);
+   label.onclick=()=>{if(input.value.trim())return; if(mdpdCollapsedCategories.has(name))mdpdCollapsedCategories.delete(name);else mdpdCollapsedCategories.add(name);filter();};
    for(const b of entries){const original=b.textContent.trim();b.textContent=managementNames[b.dataset.id]||original;b.setAttribute('aria-current',page===b.dataset.id?'page':'false');b.classList.toggle('active',page===b.dataset.id);block.append(b);used.add(b)}
    menu.append(block);sections.push(block)
   }
@@ -93,7 +96,7 @@ function modernNavigation(){
   for(const label of side.querySelectorAll('.navlabel'))label.hidden=true;
   const brand=side.querySelector('.brand');if(brand)brand.after(menu);else side.prepend(menu);
   input.value=managementSearch;
-  const filter=()=>{managementSearch=input.value;const q=input.value.trim().toLowerCase();for(const block of sections){let visible=0;for(const b of block.querySelectorAll('.navbtn')){b.hidden=!!q&&!((b.textContent+' '+b.dataset.id).toLowerCase().includes(q));if(!b.hidden)visible++}block.hidden=!visible}};
+  const filter=()=>{managementSearch=input.value;const q=input.value.trim().toLowerCase();for(const block of sections){const label=block.querySelector('.management-section-label');const name=label.dataset.category||label.textContent;label.dataset.category=name;const collapsed=!q&&mdpdCollapsedCategories.has(name);label.textContent=(collapsed?'▸ ':'▾ ')+name;label.setAttribute('aria-expanded',String(!collapsed));let visible=0;for(const b of block.querySelectorAll('.navbtn')){const permitted=!['Promotions','Promotion Requests'].includes(b.dataset.id)||!!S.promotion_scope?.can_request;const match=permitted&&(!q||(b.textContent+' '+b.dataset.id).toLowerCase().includes(q));b.hidden=!match||collapsed;b.style.display=b.hidden?'none':'';if(match)visible++}block.hidden=!visible}};
   input.addEventListener('input',filter);filter();
   side.scrollTop=managementScroll;
   side.addEventListener('scroll',()=>{if(side.isConnected&&(side.clientHeight>0))managementScroll=side.scrollTop},{passive:true});
