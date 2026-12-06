@@ -57,7 +57,7 @@ def payload(r,initial):
             break
         blocks.append(block)
     description=intro+'\n\n━━━━━━━━━━━━━━━━━━\n\n'+'\n\n\u200b\n'.join(blocks)+'\n\n━━━━━━━━━━━━━━━━━━\n\n**PERSONNEL PORTAL**\n[Open the MDPD website]('+PORTAL+')'
-    return {'content':'@everyone','allowed_mentions':{'parse':['everyone']},'nonce':hashlib.sha256(r['sha'].encode()).hexdigest()[:24],'enforce_nonce':True,'embeds':[{'title':'MDPD | December 5–6, 2026 Release' if initial else 'MDPD | Website Update','description':description,'color':0x174A35,'footer':{'text':'Atlantic Coast RP • Office of Command Staff • '+r['sha'][:10]}}],'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Open MDPD Portal','url':PORTAL}]}]}
+    return {'content':'','allowed_mentions':{'parse':[]},'nonce':hashlib.sha256(r['sha'].encode()).hexdigest()[:24],'enforce_nonce':True,'embeds':[{'title':'MDPD | December 5–6, 2026 Release' if initial else 'MDPD | Website Update','description':description,'color':0x174A35,'footer':{'text':'Atlantic Coast RP • Office of Command Staff • '+r['sha'][:10]}}],'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Open MDPD Portal','url':PORTAL}]}]}
 def deliver(db,r,now):
     with db() as c:
         init(c)
@@ -109,6 +109,9 @@ def consolidate(db,r):
     print('[MDPD] Both old announcements removed; consolidated notice sent without ping: '+receipt['id'],flush=True)
     return True
 
+def silent_release():
+    return '[skip-discord]' in os.environ.get('RAILWAY_GIT_COMMIT_MESSAGE','').casefold()
+
 def worker(db):
     r=release()
     if not r:return
@@ -116,6 +119,12 @@ def worker(db):
     while True:
         try:
             if public_live(r):
+                if silent_release():
+                    with db() as c:
+                        init(c)
+                        c.execute('INSERT OR REPLACE INTO website_release_announcements(sha,message_id) VALUES(?,?)',(r['sha'],'suppressed'))
+                    print('[MDPD] Discord announcement intentionally suppressed for '+r['sha'][:10],flush=True)
+                    return
                 if consolidate(db,r):return
                 if deliver(db,r,int(time.time())):return
         except Exception as e:print('[MDPD] Website announcement retry: '+type(e).__name__,flush=True)
