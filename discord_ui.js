@@ -35,7 +35,7 @@ const managementNavigation=[
  ['Personnel / Unit',[['Ride Along','Ride Along'],['LOA Personnel','LOA Personnel'],['Activity Log','Activity Log'],['Activity Log Review','Activity Log Review']]],
  ['Police Operations',[['Division List','Division List'],['Reports','Police Reports'],['Report Review','Report Review'],['Radio SOP','Radio Procedures'],['SOP Library','Policy Library']]],
  ['Training & Development',[['Evaluation Writing','Field Training Evaluations'],['Training SOP','Training Handbook']]],
- ['Administration',[['Administration','Account Management'],['LOA Management','LOA Management'],['Divisional Application Review','Divisional Application Review'],['Form Review','Form Review'],['Disciplinary Management','Disciplinary Records'],['Access Requests','Access Requests'],['Discord Integration','Discord Management'],['Audit Logs','Audit Logs']]]
+ ['Administration',[['Administration','Account Management'],['LOA Management','LOA Management'],['Application Review','Application Review'],['Divisional Application Review','Divisional Application Review'],['Form Review','Form Review'],['Disciplinary Management','Disciplinary Records'],['Access Requests','Access Requests'],['Discord Integration','Discord Management'],['Audit Logs','Audit Logs']]]
 ];
 const managementNames={...Object.fromEntries(managementNavigation.flatMap(([,items])=>items)),'My Profile':'Profile Settings','My Files':'My Personnel File'};
 let managementScroll=0;
