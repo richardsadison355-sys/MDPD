@@ -6,7 +6,7 @@ from urllib.parse import parse_qs
 import discord_auth
 from mdpd_recruitment import CSS,respond
 PATH='/api/mdpd-contact'
-GUILD='1577067731960991847'
+SUPPORT_CHANNEL='1579275317472919625'
 SUPPORT_STAFF={'739984191122440334':'A. Richards','1395665013380747376':'J. Prince'}
 PORTAL_ORIGIN='https://mdpd-production.up.railway.app'
 CATEGORIES=('General inquiry','Recruitment','Personnel support','Website support','Command inquiry')
@@ -23,23 +23,18 @@ def migrate(c):
     c.execute("CREATE TABLE IF NOT EXISTS contact_commands(message_id TEXT PRIMARY KEY, result TEXT NOT NULL)")
     c.execute("CREATE INDEX IF NOT EXISTS contact_ticket_key_lookup ON contact_tickets(key_hash)")
     c.execute("CREATE TABLE IF NOT EXISTS contact_form_tokens(token_hash TEXT PRIMARY KEY, expires INTEGER NOT NULL)")
-    c.execute("""CREATE TABLE IF NOT EXISTS contact_staff_dm(
-      ticket_id INTEGER NOT NULL REFERENCES contact_tickets(id), uid TEXT NOT NULL,
-      channel TEXT NOT NULL DEFAULT '', notice TEXT NOT NULL DEFAULT '', cursor TEXT NOT NULL DEFAULT '',
-      next_send INTEGER NOT NULL DEFAULT 0, next_poll INTEGER NOT NULL DEFAULT 0,
-      synced TEXT NOT NULL DEFAULT '', next_sync INTEGER NOT NULL DEFAULT 0,
-      PRIMARY KEY(ticket_id,uid))""")
-    for uid in SUPPORT_STAFF:
-        c.execute("""INSERT OR IGNORE INTO contact_staff_dm(ticket_id,uid,channel,notice,cursor)
-          SELECT id,assignee,channel,notice,COALESCE(NULLIF(cursor,''),notice) FROM contact_tickets
-          WHERE assignee=? AND notice<>'' AND channel<>''""",(uid,))
+    # Keep legacy DM records and ticket history; use a separate channel delivery ledger.
+    c.execute("""CREATE TABLE IF NOT EXISTS contact_channel_notices(
+       ticket_id INTEGER PRIMARY KEY REFERENCES contact_tickets(id), notice TEXT NOT NULL DEFAULT '',
+       next_send INTEGER NOT NULL DEFAULT 0, synced TEXT NOT NULL DEFAULT '', next_sync INTEGER NOT NULL DEFAULT 0)""")
+    c.execute("CREATE TABLE IF NOT EXISTS contact_channel_cursor(id INTEGER PRIMARY KEY CHECK(id=1), cursor TEXT NOT NULL)")
 def digest(key):return hashlib.sha256(key.encode()).hexdigest()
 def stamp(t):return datetime.fromtimestamp(t,timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
 def create(c,d,epoch=None):
     epoch=int(time.time()) if epoch is None else epoch
     def field(k,a,b):
         v=d.get(k,'')
-        if not isinstance(v,str) or not a<=len(v.strip())<=b:raise ValueError({'name':'Enter your roleplay name (1–80 characters).','category':'Select an inquiry category.','subject':'Enter a subject (1–100 characters).','message':'Enter a message (1–3000 characters).'}[k])
+        if not isinstance(v,str) or not a<=len(v.strip().encode('utf-16-le'))//2<=b:raise ValueError({'name':'Enter your roleplay name (1–80 characters).','category':'Select an inquiry category.','subject':'Enter a subject (1–100 characters).','message':'Enter a message (1–3000 characters).'}[k])
         return v.strip()
     name=field('name',1,80);category=field('category',1,80);subject=field('subject',1,100);message=field('message',1,3000)
     if category not in CATEGORIES:raise ValueError('Select a valid inquiry category.')
@@ -84,13 +79,13 @@ def consume_form_token(c,token,epoch=None):
 def form(d=None,token=''):
     d=d or {}
     def val(k):return escape(str(d.get(k,'')),quote=True)
-    return ('<section class="panel"><h2>Start a support request</h2><p>Complete four short steps. The designated command support team receives your complete request in private Discord messages. Save the support key number shown after submitting to read their response.</p><div class="actions"><a class="button" href="#ticket-box">Already have a support key?</a></div><p class="muted">Use your roleplay identity only. Do not include sensitive personal information or real police reports.</p></section>'
+    return ('<section class="panel"><h2>Start a support request</h2><p>Complete four short steps. The designated command support team receives your complete request in a restricted Discord support channel. Save the support key number shown after submitting to read their response.</p><div class="actions"><a class="button" href="#ticket-box">Already have a support key?</a></div><p class="muted">Use your roleplay identity only. Do not include sensitive personal information or real police reports.</p></section>'
       '<form class="contact-wizard" id="contact-wizard" method="post" action="'+PATH+'"><input type="hidden" name="action" value="create"><input type="hidden" name="form_token" value="'+escape(token,quote=True)+'">'
       '<section class="panel contact-progress"><div class="contact-steps"><span>01 · Identity</span><span>02 · Category</span><span>03 · Message</span><span>04 · Review</span></div><p id="contact-progress-label" aria-live="polite">Step 1 of 4</p><progress max="4" value="1" aria-label="Contact form progress"></progress></section>'
       '<section class="panel contact-step" data-contact-step><h2>01 · Your information</h2><p>Tell us who is contacting the department. A personnel account is not required.</p><label for="contact-name">Roleplay / Discord display name</label><input id="contact-name" name="name" required maxlength="80" value="'+val('name')+'"><div class="trap" aria-hidden="true"><label>Leave blank<input name="website" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore></label></div></section>'
       '<section class="panel contact-step" data-contact-step><h2>02 · Inquiry details</h2><p>Choose the department support category and a short subject.</p><label for="contact-category">Inquiry category</label><select id="contact-category" name="category" required><option value="">Select category</option>'+''.join('<option'+(' selected' if d.get('category')==x else '')+'>'+escape(x)+'</option>' for x in CATEGORIES)+'</select><label for="contact-subject">Subject</label><input id="contact-subject" name="subject" maxlength="100" required value="'+val('subject')+'"></section>'
       '<section class="panel contact-step" data-contact-step><h2>03 · Your message</h2><p>Explain your question or concern clearly so command can assist you.</p><label for="contact-message">Message</label><textarea id="contact-message" name="message" required maxlength="3000" rows="10">'+val('message')+'</textarea><p class="muted" id="contact-count">0 / 3000 characters</p></section>'
-      '<section class="panel contact-step" data-contact-step><h2>04 · Review &amp; submit</h2><dl class="contact-review" id="contact-review"></dl><p>Your request will be sent privately to the designated command support team through Discord. One staff member will claim it and respond in My Ticket Box.</p><label class="check"><input type="checkbox" name="certify" value="yes" required> I understand my message will be shared privately with authorized command staff through Discord.</label><div class="actions contact-fallback"><button>Submit contact request</button></div></section>'
+      '<section class="panel contact-step" data-contact-step><h2>04 · Review &amp; submit</h2><dl class="contact-review" id="contact-review"></dl><p>Your request will be sent privately to the designated command support team through the restricted Discord support channel. One staff member will claim it and respond in My Ticket Box.</p><label class="check"><input type="checkbox" name="certify" value="yes" required> I understand my message will be shared privately with authorized command staff through Discord.</label><div class="actions contact-fallback"><button>Submit contact request</button></div></section>'
       '<div class="panel actions contact-controls"><button type="button" class="secondary" id="contact-back">Back</button><button type="button" id="contact-next">Continue</button><button type="submit" id="contact-submit" hidden>Submit contact request</button></div></form>')
 JS="""(()=>{
 const copy=document.querySelector('[data-copy-ticket-key]');
@@ -154,71 +149,77 @@ def public_route(h,method,path,db):
         with db() as c:token=issue_form_token(c)
         respond(h,shell('<p class="error" role="alert">'+escape(str(e))+'</p>'+form(d if d.get('action')=='create' else None,token)+inbox()),400)
         return True
-def authorized(uid):
-    # Explicitly appointed support handlers, independent of portal accounts and role mappings.
-    if uid not in SUPPORT_STAFF or discord_auth.config()['GUILD_ID']!=GUILD:return False
-    m=discord_auth.member(uid,fresh=True)
-    return m.get('user',{}).get('id')==uid and not m.get('user',{}).get('bot') and not m.get('pending')
+def channel_context():
+    ch=discord_auth.bot('/channels/'+SUPPORT_CHANNEL)
+    guild=ch.get('guild_id','')
+    if ch.get('id')!=SUPPORT_CHANNEL or ch.get('type')!=0 or not discord_auth.snow(guild):
+        raise discord_auth.DiscordError('Support destination must be the designated server text channel.')
+    # Do not publish private contact content into a channel visible to @everyone.
+    everyone=next((p for p in ch.get('permission_overwrites',[]) if p.get('id')==guild and p.get('type')==0),{})
+    if not int(everyone.get('deny','0'))&1024 or int(everyone.get('allow','0'))&1024:
+        raise discord_auth.DiscordError('Support channel must explicitly deny View Channel to @everyone.')
+    return guild
+def authorized(uid,guild):
+    if uid not in SUPPORT_STAFF:return False
+    m=discord_auth.bot('/guilds/'+guild+'/members/'+uid,missing=True)
+    return bool(m and m.get('user',{}).get('id')==uid and not m.get('user',{}).get('bot') and not m.get('pending'))
 def label(rid):return 'MDPD-TKT-'+str(rid)
-def post(cid,content,nonce):
-    return discord_auth.bot('/channels/'+cid+'/messages',method='POST',data={'content':content,'allowed_mentions':{'parse':[]},'nonce':digest(nonce)[:24],'enforce_nonce':True})
-def desired(row,uid):
-    if row['status']=='Closed':return 'closed:'+row['assignee']
-    if row['status']=='Claimed':return ('claimed:' if row['assignee']==uid else 'inactive:')+row['assignee']
-    return 'open'
-def embed(row,uid):
-    rid=row['id'];owner=SUPPORT_STAFF.get(row['assignee'],'Command Staff');state=desired(row,uid)
-    e={'title':'Support Ticket | '+label(rid),'color':0x174a35,'footer':{'text':'MDPD contact ticket '+str(rid)}}
-    if state.startswith('closed:'):
-        e.update(description='Closed by '+owner+'. The visitor can still read the saved conversation.',color=0x6b7280)
-    elif state.startswith('inactive:'):
-        e.update(description='Claimed by '+owner+'. Your copy is inactive. No further action is required.',color=0x6b7280)
-    else:
-        e['description']='**Requester:** '+row['name']+'\n**Category:** '+row['category']+'\n**Subject:** '+row['subject']+'\n\n**Complete message:**\n'+row['message']
-        cmd='Use -claim ticket to take ownership. After claiming, use -reply Your message and -close. If multiple tickets are available, include '+label(rid)+' or use Discord Reply on this notice.'
-        if state.startswith('claimed:'):cmd='Claimed by '+owner+'. Use -reply Your message or -close. Include '+label(rid)+' when you have multiple active tickets.'
-        e['fields']=[{'name':'Staff commands','value':cmd}]
-    return e
+def post(content,nonce):
+    return discord_auth.bot('/channels/'+SUPPORT_CHANNEL+'/messages',method='POST',data={'content':content,'allowed_mentions':{'parse':[]},'nonce':digest(nonce)[:24],'enforce_nonce':True})
+def desired(row):
+    return row['status']+':'+row['assignee'] if row['status'] in ('Claimed','Closed') else 'open'
+def embed(row,uid=None):
+    rid=row['id'];owner=SUPPORT_STAFF.get(row['assignee'],'Command Staff');state=row['status']
+    desc='**Requester:** '+row['name']+'\n**Category:** '+row['category']+'\n**Subject:** '+row['subject']+'\n\n**Complete message:**\n'+row['message']
+    # Discord embed limit is 4096 UTF-16 units. Split astral-heavy input if needed.
+    cmd='Use -claim ticket to take ownership. After claiming, use -reply Your message or -close. If multiple tickets are available, include '+label(rid)+' or reply to this notice.'
+    status='Available to claim'
+    if state=='Claimed':status='Claimed by '+owner;cmd='Only '+owner+' may use -reply or -close. Specify '+label(rid)+' when needed.'
+    elif state=='Closed':status='Closed by '+owner;cmd='Closed. The visitor can still read the saved conversation.'
+    return {'title':'Support Ticket | '+label(rid),'description':desc,'color':0x6b7280 if state=='Closed' else (0xd4af52 if state=='Claimed' else 0x174a35),'fields':[{'name':'Status','value':status},{'name':'Staff commands','value':cmd}],'footer':{'text':'MDPD contact ticket '+str(rid)}}
+def embeds(row):
+    e=embed(row);desc=e['description']
+    if len(desc.encode('utf-16-le'))//2<=4096:return [e]
+    # Browser maxlength counts UTF-16; for non-browser requests preserve the full message in multiple embeds.
+    chunks=[];part='';units=0
+    for ch in desc:
+        n=2 if ord(ch)>65535 else 1
+        if units+n>3000:chunks.append(part);part='';units=0
+        part+=ch;units+=n
+    if part:chunks.append(part)
+    e['description']=chunks[0]
+    # Discord limits total embed text to 6000 units; validate browser-equivalent length on input.
+    return [e]+[{'description':x} for x in chunks[1:]]
 def seed(db):
-    with db() as c:
-        for uid in SUPPORT_STAFF:
-            c.execute("""INSERT OR IGNORE INTO contact_staff_dm(ticket_id,uid)
-               SELECT id,? FROM contact_tickets WHERE status<>'Closed'""",(uid,))
+    with db() as c:c.execute("INSERT OR IGNORE INTO contact_channel_notices(ticket_id) SELECT id FROM contact_tickets WHERE status<>'Closed'")
 def send_one(db,levels,epoch):
     seed(db)
     with db() as c:
-        raw=c.execute("""SELECT t.*,d.uid FROM contact_staff_dm d JOIN contact_tickets t ON t.id=d.ticket_id
-            WHERE d.notice='' AND d.next_send<=? AND t.status<>'Closed' ORDER BY d.next_send,t.id,d.uid LIMIT 1""",(epoch,)).fetchone()
+        raw=c.execute("""SELECT t.* FROM contact_channel_notices d JOIN contact_tickets t ON t.id=d.ticket_id
+           WHERE d.notice='' AND d.next_send<=? AND t.status<>'Closed' ORDER BY d.next_send,t.id LIMIT 1""",(epoch,)).fetchone()
         if not raw:return
-        row=dict(raw);rid=row['id'];uid=row['uid']
-        if c.execute("UPDATE contact_staff_dm SET next_send=? WHERE ticket_id=? AND uid=? AND notice='' AND next_send<=?",(epoch+90,rid,uid,epoch)).rowcount!=1:return
+        row=dict(raw);rid=row['id']
+        if c.execute("UPDATE contact_channel_notices SET next_send=? WHERE ticket_id=? AND notice='' AND next_send<=?",(epoch+90,rid,epoch)).rowcount!=1:return
     try:
-        if not authorized(uid):
-            print('[MDPD] Support DM: designated handler not verified: '+SUPPORT_STAFF[uid],flush=True);return
-        channel=discord_auth.bot('/users/@me/channels',method='POST',data={'recipient_id':uid})
-        cid=channel.get('id')
-        if not discord_auth.snow(cid):raise discord_auth.DiscordError('DM channel ID missing.')
-        if channel.get('type')!=1 or not any(r.get('id')==uid for r in channel.get('recipients',[])):
-            channel=discord_auth.bot('/channels/'+cid)
-            if channel.get('type')!=1 or not any(r.get('id')==uid for r in channel.get('recipients',[])):raise discord_auth.DiscordError('DM recipient mismatch.')
-        with db() as c:c.execute('UPDATE contact_staff_dm SET channel=? WHERE ticket_id=? AND uid=?',(cid,rid,uid))
+        channel_context()
+        base='/channels/'+SUPPORT_CHANNEL+'/messages'
         botid=discord_auth.bot('/users/@me')['id'];footer='MDPD contact ticket '+str(rid)
-        prior=discord_auth.bot('/channels/'+cid+'/messages?limit=50')
+        prior=discord_auth.bot(base+'?limit=100')
         receipt=next((m for m in prior if m.get('author',{}).get('id')==botid and any(e.get('footer',{}).get('text')==footer for e in m.get('embeds',[]))),None)
         recovered=receipt is not None
-        if not recovered:
-            receipt=discord_auth.bot('/channels/'+cid+'/messages',method='POST',data={'allowed_mentions':{'parse':[]},'nonce':digest('support:'+str(rid)+':'+uid)[:24],'enforce_nonce':True,'embeds':[embed(row,uid)]})
+        if not recovered:receipt=discord_auth.bot(base,method='POST',data={'allowed_mentions':{'parse':[]},'nonce':digest('support-channel:'+str(rid))[:24],'enforce_nonce':True,'embeds':embeds(row)})
         mid=receipt.get('id')
-        if not discord_auth.snow(mid):raise discord_auth.DiscordError('DM message receipt missing.')
+        if not discord_auth.snow(mid):raise discord_auth.DiscordError('Support channel message receipt missing.')
         with db() as c:
-            c.execute("UPDATE contact_staff_dm SET notice=?,cursor=?,next_poll=?,synced=? WHERE ticket_id=? AND uid=? AND notice=''",(mid,mid,epoch+5,'' if recovered else desired(row,uid),rid,uid))
+            c.execute("UPDATE contact_channel_notices SET notice=?,synced=? WHERE ticket_id=? AND notice=''",(mid,'' if recovered else desired(row),rid))
             c.execute("UPDATE contact_tickets SET status='Delivered' WHERE id=? AND status='Queued'",(rid,))
-        print('[MDPD] Support DM delivered: '+label(rid)+' -> '+SUPPORT_STAFF[uid],flush=True)
-    except discord_auth.DiscordError as e:
-        print('[MDPD] Support DM failed for '+SUPPORT_STAFF[uid]+': '+str(e)[:180]+'; retry scheduled.',flush=True)
+            c.execute("INSERT OR IGNORE INTO contact_channel_cursor VALUES(1,?)",(mid,))
+        print('[MDPD] Support channel delivered: '+label(rid),flush=True)
+    except discord_auth.DiscordError as e:print('[MDPD] Support channel delivery blocked: '+str(e)[:180]+'; retry scheduled.',flush=True)
 def route_command(c,uid,cid,m,epoch):
     mid=m.get('id');content=m.get('content','');author=m.get('author',{})
-    if uid not in SUPPORT_STAFF or author.get('id')!=uid or author.get('bot') or not discord_auth.snow(mid) or not isinstance(content,str):return None
+    if cid!=SUPPORT_CHANNEL or uid not in SUPPORT_STAFF or author.get('id')!=uid or author.get('bot') or not discord_auth.snow(mid) or not isinstance(content,str):return None
+    content=re.sub(r'^<@!?[0-9]+>\s+','',content)
     match=re.match(r'^-(claim|reply|close)(?:\s+|$)',content,re.I)
     if not match:return None
     if c.execute('SELECT 1 FROM contact_commands WHERE message_id=?',(mid,)).fetchone():return None
@@ -226,8 +227,8 @@ def route_command(c,uid,cid,m,epoch):
     if cmd=='claim' and re.match(r'^ticket(?:\s|$)',rest,re.I):rest=rest[6:].strip()
     explicit=re.match(r'^MDPD-TKT-([0-9]{1,12})(?:\s+|$)',rest,re.I)
     ref=m.get('message_reference') or {}
-    eligible=[dict(r) for r in c.execute("""SELECT t.*,d.notice AS dm_notice FROM contact_staff_dm d JOIN contact_tickets t ON t.id=d.ticket_id
-       WHERE d.uid=? AND d.channel=? AND d.notice<>'' AND CAST(d.notice AS INTEGER)<CAST(? AS INTEGER)""",(uid,cid,mid))]
+    eligible=[dict(r) for r in c.execute("""SELECT t.*,d.notice AS dm_notice FROM contact_channel_notices d JOIN contact_tickets t ON t.id=d.ticket_id
+       WHERE d.notice<>'' AND CAST(d.notice AS INTEGER)<CAST(? AS INTEGER)""",(mid,))]
     target=None
     if explicit:
         target=next((r for r in eligible if r['id']==int(explicit.group(1))),None);rest=rest[explicit.end():].strip()
@@ -243,29 +244,27 @@ def route_command(c,uid,cid,m,epoch):
     else:
         rid=target['id'];owner=target['assignee'];name=SUPPORT_STAFF[uid]
         if target['status']=='Closed':result=label(rid)+' is already closed.'
-        elif target['status']=='Claimed' and owner!=uid:result=label(rid)+' is claimed by '+SUPPORT_STAFF.get(owner,'another staff member')+'. Your copy is inactive.'
+        elif target['status']=='Claimed' and owner!=uid:result=label(rid)+' is claimed by '+SUPPORT_STAFF.get(owner,'another staff member')+'. Only the claiming staff member can respond.'
         elif cmd=='claim' and not rest:
             changed=c.execute("UPDATE contact_tickets SET assignee=?,status='Claimed' WHERE id=? AND status NOT IN ('Claimed','Closed')",(uid,rid)).rowcount
-            result=('You claimed '+label(rid)+'. The other handler will be notified. Use -reply or -close.') if changed else ('You already claimed '+label(rid)+'.' if owner==uid else 'Ticket no longer available.')
+            result=('name+' claimed '+label(rid)+'. The channel will show your ownership. Use -reply or -close.') if changed else ('You already claimed '+label(rid)+'.' if owner==uid else 'Ticket no longer available.')
         elif target['status']!='Claimed' or owner!=uid:result='Claim '+label(rid)+' first using -claim ticket '+label(rid)+'.'
         elif cmd=='reply' and rest and len(rest)<=2000:
             c.execute('INSERT OR IGNORE INTO contact_replies VALUES(?,?,?,?,?)',(mid,rid,name+' · Command Staff',rest,epoch))
             result='Reply delivered to '+label(rid)+'.'
         elif cmd=='close' and not rest:
             c.execute("UPDATE contact_tickets SET status='Closed' WHERE id=? AND status='Claimed' AND assignee=?",(rid,uid))
-            result='Closed '+label(rid)+'. The visitor retains read-only access to the conversation.'
+            result=name+' closed '+label(rid)+'. The visitor retains read-only access to the conversation.'
         else:result='Invalid command. Use -claim ticket, -reply Your message, or -close.'
     c.execute('INSERT INTO contact_commands VALUES(?,?)',(mid,result))
     return result
 def poll_one(db,levels,epoch):
     with db() as c:
-        raw=c.execute("""SELECT d.* FROM contact_staff_dm d JOIN contact_tickets t ON t.id=d.ticket_id
-           WHERE d.notice<>'' AND d.next_poll<=? AND t.created>? ORDER BY d.next_poll,d.ticket_id,d.uid LIMIT 1""",(epoch,epoch-30*86400)).fetchone()
-        if not raw:return
-        d=dict(raw);uid=d['uid'];cid=d['channel']
-        if c.execute('UPDATE contact_staff_dm SET next_poll=? WHERE ticket_id=? AND uid=? AND next_poll<=?',(epoch+30,d['ticket_id'],uid,epoch)).rowcount!=1:return
-    if not authorized(uid):return
-    base='/channels/'+cid+'/messages';cursor=int(d['cursor'] or d['notice']);messages=[];before='';complete=False
+        row=c.execute('SELECT cursor FROM contact_channel_cursor WHERE id=1').fetchone()
+        if not row:return
+        cursor=int(row[0])
+    guild=channel_context()
+    base='/channels/'+SUPPORT_CHANNEL+'/messages';messages=[];before='';complete=False
     for _ in range(10):
         batch=discord_auth.bot(base+'?limit=100'+('&before='+before if before else ''))
         if not batch:complete=True;break
@@ -273,36 +272,37 @@ def poll_one(db,levels,epoch):
         if len(batch)<100 or min(int(m['id']) for m in batch)<=cursor:complete=True;break
         before=str(min(int(m['id']) for m in batch))
     if not complete:return
+    valid=set()
+    for uid in {m.get('author',{}).get('id') for m in messages if not m.get('author',{}).get('bot')}:
+        if authorized(uid,guild):valid.add(uid)
     acks=[]
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         for m in sorted(messages,key=lambda m:int(m['id'])):
-            result=route_command(c,uid,cid,m,epoch)
+            uid=m.get('author',{}).get('id')
+            if uid not in valid:continue
+            result=route_command(c,uid,SUPPORT_CHANNEL,m,epoch)
             if result:acks.append((m['id'],result))
-        if messages:c.execute('UPDATE contact_staff_dm SET cursor=? WHERE ticket_id=? AND uid=?',(str(max(int(m['id']) for m in messages)),d['ticket_id'],uid))
+        if messages:c.execute('UPDATE contact_channel_cursor SET cursor=? WHERE id=1 AND CAST(cursor AS INTEGER)<CAST(? AS INTEGER)',(str(max(int(m['id']) for m in messages)),str(max(int(m['id']) for m in messages))))
     for mid,result in acks:
-        try:post(cid,result,'support-ack:'+mid)
+        try:post(result,'support-channel-ack:'+mid)
         except discord_auth.DiscordError:pass
 def sync_one(db,epoch):
     with db() as c:
-        raw=c.execute("""SELECT t.*,d.uid,d.channel AS dm_channel,d.notice AS dm_notice FROM contact_staff_dm d JOIN contact_tickets t ON t.id=d.ticket_id
-          WHERE d.notice<>'' AND d.next_sync<=? AND d.synced<>CASE WHEN t.status='Closed' THEN 'closed:'||t.assignee WHEN t.status='Claimed' AND t.assignee=d.uid THEN 'claimed:'||t.assignee WHEN t.status='Claimed' THEN 'inactive:'||t.assignee ELSE 'open' END
-          ORDER BY d.next_sync,t.id,d.uid LIMIT 1""",(epoch,)).fetchone()
+        raw=c.execute("""SELECT t.*,d.notice AS channel_notice FROM contact_channel_notices d JOIN contact_tickets t ON t.id=d.ticket_id
+          WHERE d.notice<>'' AND d.next_sync<=? AND d.synced<>CASE WHEN t.status IN ('Closed','Claimed') THEN t.status||':'||t.assignee ELSE 'open' END
+          ORDER BY d.next_sync,t.id LIMIT 1""",(epoch,)).fetchone()
         if not raw:return
-        row=dict(raw);uid=row['uid'];rid=row['id'];cid=row['dm_channel'];state=desired(row,uid)
-        c.execute('UPDATE contact_staff_dm SET next_sync=? WHERE ticket_id=? AND uid=?',(epoch+60,rid,uid))
+        row=dict(raw);rid=row['id'];state=desired(row)
+        c.execute('UPDATE contact_channel_notices SET next_sync=? WHERE ticket_id=?',(epoch+60,rid))
     try:
-        if not authorized(uid):return
-        discord_auth.bot('/channels/'+cid+'/messages/'+row['dm_notice'],method='PATCH',data={'embeds':[embed(row,uid)],'allowed_mentions':{'parse':[]}})
-        if state.startswith('inactive:'):
-            post(cid,label(rid)+' was claimed by '+SUPPORT_STAFF.get(row['assignee'],'Command Staff')+'. Your copy is closed out; no further action is required.','support-state:'+str(rid)+':'+uid+':'+state)
-        elif state.startswith('closed:'):
-            post(cid,label(rid)+' has been closed by '+SUPPORT_STAFF.get(row['assignee'],'Command Staff')+'.','support-state:'+str(rid)+':'+uid+':'+state)
-        with db() as c:c.execute('UPDATE contact_staff_dm SET synced=? WHERE ticket_id=? AND uid=?',(state,rid,uid))
-    except discord_auth.DiscordError as e:print('[MDPD] Support DM status sync retry: '+str(e)[:160],flush=True)
+        channel_context()
+        discord_auth.bot('/channels/'+SUPPORT_CHANNEL+'/messages/'+row['channel_notice'],method='PATCH',data={'embeds':embeds(row),'allowed_mentions':{'parse':[]}})
+        with db() as c:c.execute('UPDATE contact_channel_notices SET synced=? WHERE ticket_id=?',(state,rid))
+    except discord_auth.DiscordError as e:print('[MDPD] Support channel status sync retry: '+str(e)[:160],flush=True)
 def worker(db,levels):
     while True:
-        for action,args in [(send_one,(db,levels)),(send_one,(db,levels)),(poll_one,(db,levels)),(poll_one,(db,levels)),(sync_one,(db,)),(sync_one,(db,))]:
+        for action,args in [(send_one,(db,levels)),(poll_one,(db,levels)),(sync_one,(db,))]:
             try:action(*args,int(time.time()))
-            except Exception as e:print('[MDPD] Support worker '+action.__name__+' retry: '+type(e).__name__,flush=True)
+            except Exception as e:print('[MDPD] Support channel worker '+action.__name__+' retry: '+(str(e)[:160] if isinstance(e,discord_auth.DiscordError) else type(e).__name__),flush=True)
         time.sleep(10)

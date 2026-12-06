@@ -37,53 +37,51 @@ assert len(newkey)==24 and newkey.isdigit()
 assert m.lookup(c,'',' '.join(newkey[i:i+6] for i in range(0,24,6)))
 print('Proxy-independent form token, numeric support key, key-only lookup and replay rejection tests passed.')
 
-a,b=list(m.SUPPORT_STAFF)
-levels={}
+
+a,b=list(m.SUPPORT_STAFF);levels={}
 rid=m.lookup(c,'',newkey)['id'];t=int(m.time.time())
-channels={a:'123456789012345680',b:'123456789012345681'}
-notices={a:'223456789012345680',b:'223456789012345681'}
-messages={uid:[] for uid in channels};calls=[]
-def member(uid,**kw):return {'user':{'id':uid},'roles':[]}
+cid=m.SUPPORT_CHANNEL;gid='123456789012345680';notice='223456789012345680';botid='323456789012345680';messages=[];calls=[]
+private={'id':cid,'type':0,'guild_id':gid,'permission_overwrites':[{'id':gid,'type':0,'deny':'1024','allow':'0'}]}
 def bot(path,**kw):
     calls.append((path,kw))
-    if path=='/users/@me/channels':
-        uid=kw['data']['recipient_id'];return {'id':channels[uid],'type':1,'recipients':[{'id':uid}]}
-    if path=='/users/@me':return {'id':'323456789012345680'}
-    for uid,cid in channels.items():
-        base='/channels/'+cid+'/messages'
-        if path==base+'?limit=50':return []
-        if path==base+'?limit=100':return list(reversed(messages[uid]))
-        if path==base and kw.get('method')=='POST':return {'id':notices[uid]}
-        if path==base+'/'+notices[uid] and kw.get('method')=='PATCH':return {'id':notices[uid]}
+    if path=='/channels/'+cid:return private
+    if path=='/users/@me':return {'id':botid}
+    if path.startswith('/guilds/'+gid+'/members/'):return {'user':{'id':path.rsplit('/',1)[1]}}
+    base='/channels/'+cid+'/messages'
+    if path==base+'?limit=100':return list(reversed(messages))
+    if path==base and kw.get('method')=='POST':return {'id':notice}
+    if path==base+'/'+notice and kw.get('method')=='PATCH':return {'id':notice}
     raise AssertionError(path)
 def cmd(uid,mid,content):return {'id':mid,'author':{'id':uid},'content':content}
-with patch.object(m.discord_auth,'config',return_value={'GUILD_ID':m.GUILD}),patch.object(m.discord_auth,'member',side_effect=member),patch.object(m.discord_auth,'bot',side_effect=bot):
-    assert m.authorized(a) and m.authorized(b) and not m.authorized('123456789012345678')
+with patch.object(m.discord_auth,'bot',side_effect=bot):
+    assert m.channel_context()==gid and m.authorized(a,gid) and not m.authorized('123456789012345678',gid)
+    with patch.dict(private,{'permission_overwrites':[]}):
+        try:m.channel_context();raise AssertionError('Public channel allowed')
+        except m.discord_auth.DiscordError:pass
     m.send_one(db,levels,t);m.send_one(db,levels,t)
-    assert c.execute("SELECT count(*) FROM contact_staff_dm WHERE notice<>''").fetchone()[0]==2
-    for uid,cid in channels.items():
-        dm=next(kw['data'] for path,kw in calls if path=='/channels/'+cid+'/messages')
-        assert 'Help' in dm['embeds'][0]['description'] and newkey not in str(dm)
-    messages[a].append(cmd(a,'423456789012345680','-claim ticket'))
-    m.poll_one(db,levels,t+10);m.poll_one(db,levels,t+10)
+    assert c.execute("SELECT count(*) FROM contact_channel_notices WHERE notice<>''").fetchone()[0]==1
+    dm=next(kw['data'] for path,kw in calls if path=='/channels/'+cid+'/messages')
+    assert 'Help' in dm['embeds'][0]['description'] and newkey not in str(dm)
+    assert not any('/users/@me/channels' in path for path,kw in calls)
+    messages.append(cmd(a,'423456789012345680','-claim ticket'))
+    m.poll_one(db,levels,t+10)
     assert m.lookup(c,'',newkey)['assignee']==a and m.lookup(c,'',newkey)['status']=='Claimed'
-    m.sync_one(db,t+11);m.sync_one(db,t+11)
-    assert any('A. Richards' in str(kw.get('data')) and 'inactive' in str(kw.get('data')) for path,kw in calls if path.startswith('/channels/'+channels[b]))
+    m.sync_one(db,t+11)
+    assert any('Claimed by A. Richards' in str(kw.get('data')) for path,kw in calls if kw.get('method')=='PATCH')
     with db() as tc:
         tc.execute('BEGIN IMMEDIATE')
-        assert 'claimed by A. Richards' in m.route_command(tc,b,channels[b],cmd(b,'523456789012345680','-claim ticket '+m.label(rid)),t+12)
-        assert 'inactive' in m.route_command(tc,b,channels[b],cmd(b,'523456789012345681','-reply '+m.label(rid)+' Wrong recipient'),t+12)
-        assert 'Reply delivered' in m.route_command(tc,a,channels[a],cmd(a,'523456789012345682','-reply We can help.'),t+12)
-        assert m.route_command(tc,a,channels[a],cmd(a,'523456789012345682','-reply We can help.'),t+12) is None
-        assert 'Closed' in m.route_command(tc,a,channels[a],cmd(a,'523456789012345683','-close'),t+12)
-        assert 'already closed' in m.route_command(tc,a,channels[a],cmd(a,'523456789012345684','-reply '+m.label(rid)+' Late message'),t+12)
+        assert 'claimed by A. Richards' in m.route_command(tc,b,cid,cmd(b,'523456789012345680','-claim ticket '+m.label(rid)),t+12)
+        assert 'Only the claiming' in m.route_command(tc,b,cid,cmd(b,'523456789012345681','-reply '+m.label(rid)+' Wrong recipient'),t+12)
+        assert 'Reply delivered' in m.route_command(tc,a,cid,cmd(a,'523456789012345682','-reply We can help.'),t+12)
+        assert m.route_command(tc,a,cid,cmd(a,'523456789012345682','-reply We can help.'),t+12) is None
+        assert 'closed' in m.route_command(tc,a,cid,cmd(a,'523456789012345683','-close'),t+12)
+        assert 'already closed' in m.route_command(tc,a,cid,cmd(a,'523456789012345684','-reply '+m.label(rid)+' Late message'),t+12)
     row=m.lookup(c,'',newkey)
     assert row['status']=='Closed' and 'We can help.' in m.ticket(c,row,newkey)
     assert c.execute('SELECT count(*) FROM contact_replies').fetchone()[0]==1
-    m.sync_one(db,t+80);m.sync_one(db,t+80)
-    assert any('has been closed' in str(kw.get('data')) for path,kw in calls)
-print('Two designated Discord DMs, first-claim ownership, inactive copy notification, reply deduplication and closed ticket history passed.')
-
+    m.sync_one(db,t+80)
+    assert any('Closed by A. Richards' in str(kw.get('data')) for path,kw in calls if kw.get('method')=='PATCH')
+print('Private support channel, single notification, claim/reply/close ownership, duplicate protection and public channel refusal passed.')
 # Verify maximum size across submission, storage, display and Discord.
 assert 'maxlength="3000"' in m.form() and ' / 3000 characters' in m.JS
 with db() as tc:long_token=m.issue_form_token(tc)
