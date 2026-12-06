@@ -247,7 +247,7 @@ def route_command(c,uid,cid,m,epoch):
         elif target['status']=='Claimed' and owner!=uid:result=label(rid)+' is claimed by '+SUPPORT_STAFF.get(owner,'another staff member')+'. Only the claiming staff member can respond.'
         elif cmd=='claim' and not rest:
             changed=c.execute("UPDATE contact_tickets SET assignee=?,status='Claimed' WHERE id=? AND status NOT IN ('Claimed','Closed')",(uid,rid)).rowcount
-            result=('name+' claimed '+label(rid)+'. The channel will show your ownership. Use -reply or -close.') if changed else ('You already claimed '+label(rid)+'.' if owner==uid else 'Ticket no longer available.')
+            result=(name+' claimed '+label(rid)+'. The channel will show your ownership. Use -reply or -close.') if changed else ('You already claimed '+label(rid)+'.' if owner==uid else 'Ticket no longer available.')
         elif target['status']!='Claimed' or owner!=uid:result='Claim '+label(rid)+' first using -claim ticket '+label(rid)+'.'
         elif cmd=='reply' and rest and len(rest)<=2000:
             c.execute('INSERT OR IGNORE INTO contact_replies VALUES(?,?,?,?,?)',(mid,rid,name+' · Command Staff',rest,epoch))
