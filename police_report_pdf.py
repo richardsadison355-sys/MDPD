@@ -5,9 +5,10 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.colors import HexColor,white
 import police_reports as pr
 import police_review
+from mdpd_branding import draw_logo
 def build(r):
     out=BytesIO(); title,sections=pr.TEMPLATES[r['kind']]
-    ink=HexColor('#20242a'); line=HexColor('#b7bbc1'); gray=HexColor('#e5e7eb')
+    ink=HexColor('#183528'); line=HexColor('#bacdbd'); gray=HexColor('#e5eee5'); green=HexColor('#103b2b'); gold=HexColor('#d4af52')
     label=ParagraphStyle('label',fontName='Helvetica',fontSize=8,leading=10,textColor=ink)
     value=ParagraphStyle('value',fontName='Helvetica',fontSize=10,leading=14,textColor=ink,wordWrap='CJK')
     heading=ParagraphStyle('heading',fontName='Helvetica-Bold',fontSize=10,leading=13,textColor=ink)
@@ -35,8 +36,14 @@ def build(r):
         flush()
     story.extend([Spacer(1,12),para('SIGNATURES',heading),table([[cell('Submitting officer (account verified)',r['author_name']+' / '+r['author_rank']+' / '+r['author_callsign']),cell('Approval / approving supervisor',next(((h['actor_name']+' (automatic by rank)' if h['action']=='Auto-approved by rank' else h['actor_name']) for h in r.get('review_history',[]) if h['action'] in ('Approved','Auto-approved by rank')),'Pending approval') if r.get('review_status')=='Approved' else 'Pending approval')]],[270,270])])
     def footer(c,d):
+        c.setFillColor(green);c.rect(0,710,612,82,fill=1,stroke=0)
+        c.setFillColor(gold);c.rect(0,707,612,3,fill=1,stroke=0)
+        c.setFillColor(white);c.roundRect(36,723,53,53,5,fill=1,stroke=0);draw_logo(c,40,727,45)
+        c.setFont('Helvetica-Bold',15);c.drawString(102,751,'MIAMI-DADE POLICE DEPARTMENT')
+        c.setFont('Helvetica',9);c.drawString(102,733,'ATLANTIC COAST ROLEPLAY / OFFICIAL REPORT')
+        c.setFillColor(ink)
         c.setStrokeColor(line);c.line(36,40,576,40);c.setFont('Helvetica',8);c.drawString(36,28,'MDPD / ACRP ROLEPLAY RECORD');c.drawRightString(576,28,'RP-'+str(r['id'])+' | Page '+str(d.page))
-    SimpleDocTemplate(out,pagesize=(612,792),leftMargin=36,rightMargin=36,topMargin=36,bottomMargin=54).build(story,onFirstPage=footer,onLaterPages=footer)
+    SimpleDocTemplate(out,pagesize=(612,792),leftMargin=36,rightMargin=36,topMargin=97,bottomMargin=54).build(story,onFirstPage=footer,onLaterPages=footer)
     return out.getvalue()
 def serve(h,c,u,levels,path,require,one,rows,integer):
     require(u,'Sign in required.',401)

@@ -5,6 +5,7 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.colors import HexColor, white
 import discord_auth
 import division_access_docs
+from mdpd_branding import draw_logo
 
 DIVISIONS={
  'k9':('K9 Division','★》MDPD K9《★'),
@@ -87,6 +88,7 @@ def pdf(key,form):
     p.setTitle('MDPD - '+division+' - '+title)
     green=HexColor('#103b2b');gold=HexColor('#d4af52');ink=HexColor('#21352b');line=HexColor('#c9d6ce')
     p.setFillColor(green);p.rect(0,640,612,152,fill=1,stroke=0)
+    p.setFillColor(white);p.roundRect(495,689,70,70,6,fill=1,stroke=0);draw_logo(p,500,694,60)
     p.setFillColor(gold);p.rect(42,665,68,4,fill=1,stroke=0)
     p.setFont('Helvetica-Bold',10);p.drawString(42,755,'ATLANTIC COAST ROLEPLAY / OFFICE OF COMMAND STAFF')
     p.setFillColor(white);p.setFont('Helvetica-Bold',22);p.drawString(42,719,'Miami-Dade Police Department')

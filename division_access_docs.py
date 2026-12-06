@@ -1,6 +1,7 @@
 from io import BytesIO
 from xml.sax.saxutils import escape
 from reportlab.lib.colors import HexColor,white
+from mdpd_branding import draw_logo
 from reportlab.lib.styles import getSampleStyleSheet,ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate,Paragraph,PageBreak
 DOCUMENTS={'division-sop':'Divisional Standard Operating Procedures','rank-structure':'Divisional Rank Structure & Command'}
@@ -41,7 +42,8 @@ def make_pdf(key,name,kind):
     def chrome(page,doc):
         page.setFillColor(green);page.rect(0,710,612,82,fill=1,stroke=0)
         page.setFillColor(gold);page.rect(48,722,65,3,fill=1,stroke=0)
-        page.setFont('Helvetica-Bold',10);page.drawString(48,769,'ATLANTIC COAST RP / OFFICE OF COMMAND STAFF')
+        page.setFillColor(white);page.roundRect(508,724,50,50,5,fill=1,stroke=0);draw_logo(page,512,728,42)
+        page.setFillColor(gold);page.setFont('Helvetica-Bold',10);page.drawString(48,769,'ATLANTIC COAST RP / OFFICE OF COMMAND STAFF')
         page.setFillColor(white);page.setFont('Helvetica-Bold',17);page.drawString(48,742,'MIAMI-DADE POLICE DEPARTMENT')
         page.setFillColor(ink);page.setFont('Helvetica',9);page.drawString(48,38,'ACRP / ROLEPLAY ONLY');page.drawRightString(564,38,'PAGE '+str(doc.page)+(' / 4' if kind=='division-sop' else ''))
     doc.build(story,onFirstPage=chrome,onLaterPages=chrome)
