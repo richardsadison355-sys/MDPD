@@ -40,12 +40,17 @@ print('Proxy-independent form token, numeric support key, key-only lookup and re
 
 a,b=list(m.SUPPORT_STAFF);levels={}
 rid=m.lookup(c,'',newkey)['id'];t=int(m.time.time())
-cid=m.SUPPORT_CHANNEL;gid='123456789012345680';notice='223456789012345680';botid='323456789012345680';messages=[];calls=[]
-private={'id':cid,'type':0,'guild_id':gid,'permission_overwrites':[{'id':gid,'type':0,'deny':'1024','allow':'0'}]}
+cid='623456789012345680';catid='723456789012345680';gid='123456789012345680';notice='223456789012345680';botid='323456789012345680';messages=[];calls=[];created=[]
+private={'id':m.SUPPORT_CHANNEL,'type':0,'guild_id':gid,'permission_overwrites':[{'id':gid,'type':0,'deny':'1024','allow':'0'}]}
 def bot(path,**kw):
     calls.append((path,kw))
-    if path=='/channels/'+cid:return private
+    if path=='/channels/'+m.SUPPORT_CHANNEL:return private
+    if path=='/channels/'+cid:return next(ch for ch in created if ch['id']==cid)
     if path=='/users/@me':return {'id':botid}
+    if path=='/guilds/'+gid+'/channels':
+        if kw.get('method')=='POST':
+            payload=kw['data'];ch={**payload,'id':catid if payload['type']==4 else cid,'guild_id':gid};created.append(ch);return ch
+        return created
     if path.startswith('/guilds/'+gid+'/members/'):return {'user':{'id':path.rsplit('/',1)[1]}}
     base='/channels/'+cid+'/messages'
     if path==base+'?limit=100':return list(reversed(messages))
@@ -60,9 +65,19 @@ with patch.object(m.discord_auth,'bot',side_effect=bot):
         except m.discord_auth.DiscordError:pass
     m.send_one(db,levels,t);m.send_one(db,levels,t)
     assert c.execute("SELECT count(*) FROM contact_channel_notices WHERE notice<>''").fetchone()[0]==1
+    assert len(created)==2 and created[0]['name']==m.WEBSITE_CATEGORY
+    assert created[1]['name']=='support-ticket-'+str(rid).zfill(4) and created[1]['parent_id']==catid
+    assert c.execute('SELECT channel_id FROM contact_channel_notices WHERE ticket_id=?',(rid,)).fetchone()[0]==cid
+    assert m.ensure_ticket_channel(gid,botid,rid)==cid and len(created)==2
+    with patch.dict(created[1],{'permission_overwrites':[]}):
+        try:m.ensure_ticket_channel(gid,botid,rid,cid);raise AssertionError('Public ticket allowed')
+        except m.discord_auth.DiscordError:pass
     dm=next(kw['data'] for path,kw in calls if path=='/channels/'+cid+'/messages')
     assert 'Help' in dm['embeds'][0]['description'] and newkey not in str(dm)
     assert not any('/users/@me/channels' in path for path,kw in calls)
+    with db() as tc:
+        assert m.route_command(tc,a,m.SUPPORT_CHANNEL,cmd(a,'423456789012345679','-claim ticket '+m.label(rid)),t) is not None
+        assert m.lookup(tc,'',newkey)['status']=='Delivered'
     messages.append(cmd(a,'423456789012345680','-claim ticket'))
     m.poll_one(db,levels,t+10)
     assert m.lookup(c,'',newkey)['assignee']==a and m.lookup(c,'',newkey)['status']=='Claimed'

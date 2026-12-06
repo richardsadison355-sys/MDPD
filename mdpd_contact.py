@@ -28,6 +28,11 @@ def migrate(c):
        ticket_id INTEGER PRIMARY KEY REFERENCES contact_tickets(id), notice TEXT NOT NULL DEFAULT '',
        next_send INTEGER NOT NULL DEFAULT 0, synced TEXT NOT NULL DEFAULT '', next_sync INTEGER NOT NULL DEFAULT 0)""")
     c.execute("CREATE TABLE IF NOT EXISTS contact_channel_cursor(id INTEGER PRIMARY KEY CHECK(id=1), cursor TEXT NOT NULL)")
+    columns={r[1] for r in c.execute("PRAGMA table_info(contact_channel_notices)")}
+    for name,definition in (("channel_id","TEXT NOT NULL DEFAULT ''"),("cursor","TEXT NOT NULL DEFAULT ''"),("next_poll","INTEGER NOT NULL DEFAULT 0")):
+        if name not in columns:c.execute("ALTER TABLE contact_channel_notices ADD COLUMN "+name+" "+definition)
+    # Existing delivered notices remain in the legacy channel. New requests get their own channels.
+    c.execute("UPDATE contact_channel_notices SET channel_id=? WHERE notice<>'' AND channel_id=''",(SUPPORT_CHANNEL,))
 def digest(key):return hashlib.sha256(key.encode()).hexdigest()
 def stamp(t):return datetime.fromtimestamp(t,timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
 def create(c,d,epoch=None):
@@ -164,8 +169,8 @@ def authorized(uid,guild):
     m=discord_auth.bot('/guilds/'+guild+'/members/'+uid,missing=True)
     return bool(m and m.get('user',{}).get('id')==uid and not m.get('user',{}).get('bot') and not m.get('pending'))
 def label(rid):return 'MDPD-TKT-'+str(rid)
-def post(content,nonce):
-    return discord_auth.bot('/channels/'+SUPPORT_CHANNEL+'/messages',method='POST',data={'content':content,'allowed_mentions':{'parse':[]},'nonce':digest(nonce)[:24],'enforce_nonce':True})
+def post(content,nonce,cid=SUPPORT_CHANNEL):
+    return discord_auth.bot('/channels/'+cid+'/messages',method='POST',data={'content':content,'allowed_mentions':{'parse':[]},'nonce':digest(nonce)[:24],'enforce_nonce':True})
 def desired(row):
     return row['status']+':'+row['assignee'] if row['status'] in ('Claimed','Closed') else 'open'
 def embed(row,uid=None):
@@ -192,18 +197,61 @@ def embeds(row):
     return [e]+[{'description':x} for x in chunks[1:]]
 def seed(db):
     with db() as c:c.execute("INSERT OR IGNORE INTO contact_channel_notices(ticket_id) SELECT id FROM contact_tickets WHERE status<>'Closed'")
+WEBSITE_CATEGORY='MDPD | Website Tickets'
+def ticket_overwrites(guild,botid):
+    # Explicit member-only access; no anonymous visitor can be granted Discord membership.
+    staff_allow=str(1024|2048|65536|16384|32768)
+    bot_allow=str(int(staff_allow)|16)
+    return [{'id':guild,'type':0,'allow':'0','deny':'1024'}]+[
+        {'id':uid,'type':1,'allow':bot_allow if uid==botid else staff_allow,'deny':'0'}
+        for uid in sorted(set(SUPPORT_STAFF)|{botid})]
+def verify_private(ch,guild,botid,typ=0):
+    if ch.get('type')!=typ or ch.get('guild_id',guild)!=guild or not discord_auth.snow(ch.get('id')):
+        raise discord_auth.DiscordError('Invalid website support channel.')
+    expected={p['id']:p for p in ticket_overwrites(guild,botid)}
+    actual=ch.get('permission_overwrites',[])
+    if len(actual)!=len(expected) or any(p.get('id') not in expected or p.get('type')!=expected[p['id']]['type'] or int(p.get('allow','0'))!=int(expected[p['id']]['allow']) or int(p.get('deny','0'))!=int(expected[p['id']]['deny']) for p in actual) or len({p.get('id') for p in actual})!=len(expected):
+        raise discord_auth.DiscordError('Website ticket channel permissions do not match the private staff policy.')
+def ensure_ticket_channel(guild,botid,rid,saved=''):
+    name='support-ticket-'+str(rid).zfill(4)
+    topic='MDPD website contact '+label(rid)
+    if saved:
+        ch=discord_auth.bot('/channels/'+saved)
+        verify_private(ch,guild,botid)
+        if ch.get('topic')!=topic:raise discord_auth.DiscordError('Website ticket channel reference mismatch.')
+        return saved
+    path='/guilds/'+guild+'/channels'
+    channels=discord_auth.bot(path)
+    matches=[ch for ch in channels if ch.get('topic')==topic and ch.get('type')==0]
+    if len(matches)>1:raise discord_auth.DiscordError('Duplicate website ticket channels require staff review.')
+    if matches:
+        ch=matches[0];verify_private(ch,guild,botid);return ch['id']
+    categories=[ch for ch in channels if ch.get('type')==4 and (ch.get('name')==WEBSITE_CATEGORY or re.fullmatch(re.escape(WEBSITE_CATEGORY)+r' [0-9]+',ch.get('name','')))]
+    category=next((ch for ch in categories if sum(c.get('parent_id')==ch['id'] for c in channels)<50),None)
+    overwrites=ticket_overwrites(guild,botid)
+    if category is None:
+        names={ch['name'] for ch in categories};catname=WEBSITE_CATEGORY;n=2
+        while catname in names:catname=WEBSITE_CATEGORY+' '+str(n);n+=1
+        category=discord_auth.bot(path,method='POST',data={'name':catname,'type':4,'permission_overwrites':overwrites})
+    verify_private(category,guild,botid,4)
+    ch=discord_auth.bot(path,method='POST',data={'name':name,'type':0,'parent_id':category['id'],'topic':topic,'permission_overwrites':overwrites})
+    verify_private(ch,guild,botid)
+    if ch.get('topic')!=topic:raise discord_auth.DiscordError('Website ticket channel reference mismatch.')
+    return ch['id']
 def send_one(db,levels,epoch):
     seed(db)
     with db() as c:
-        raw=c.execute("""SELECT t.* FROM contact_channel_notices d JOIN contact_tickets t ON t.id=d.ticket_id
+        raw=c.execute("""SELECT t.*,d.channel_id AS delivery_channel FROM contact_channel_notices d JOIN contact_tickets t ON t.id=d.ticket_id
            WHERE d.notice='' AND d.next_send<=? AND t.status<>'Closed' ORDER BY d.next_send,t.id LIMIT 1""",(epoch,)).fetchone()
         if not raw:return
         row=dict(raw);rid=row['id']
         if c.execute("UPDATE contact_channel_notices SET next_send=? WHERE ticket_id=? AND notice='' AND next_send<=?",(epoch+90,rid,epoch)).rowcount!=1:return
     try:
-        channel_context()
-        base='/channels/'+SUPPORT_CHANNEL+'/messages'
+        guild=channel_context()
         botid=discord_auth.bot('/users/@me')['id'];footer='MDPD contact ticket '+str(rid)
+        cid=ensure_ticket_channel(guild,botid,rid,row['delivery_channel'])
+        with db() as c:c.execute("UPDATE contact_channel_notices SET channel_id=? WHERE ticket_id=? AND notice=''",(cid,rid))
+        base='/channels/'+cid+'/messages'
         prior=discord_auth.bot(base+'?limit=100')
         receipt=next((m for m in prior if m.get('author',{}).get('id')==botid and any(e.get('footer',{}).get('text')==footer for e in m.get('embeds',[]))),None)
         recovered=receipt is not None
@@ -213,12 +261,12 @@ def send_one(db,levels,epoch):
         with db() as c:
             c.execute("UPDATE contact_channel_notices SET notice=?,synced=? WHERE ticket_id=? AND notice=''",(mid,'' if recovered else desired(row),rid))
             c.execute("UPDATE contact_tickets SET status='Delivered' WHERE id=? AND status='Queued'",(rid,))
-            c.execute("INSERT OR IGNORE INTO contact_channel_cursor VALUES(1,?)",(mid,))
+            c.execute("UPDATE contact_channel_notices SET cursor=? WHERE ticket_id=? AND cursor=''",(mid,rid))
         print('[MDPD] Support channel delivered: '+label(rid),flush=True)
     except discord_auth.DiscordError as e:print('[MDPD] Support channel delivery blocked: '+str(e)[:180]+'; retry scheduled.',flush=True)
 def route_command(c,uid,cid,m,epoch):
     mid=m.get('id');content=m.get('content','');author=m.get('author',{})
-    if cid!=SUPPORT_CHANNEL or uid not in SUPPORT_STAFF or author.get('id')!=uid or author.get('bot') or not discord_auth.snow(mid) or not isinstance(content,str):return None
+    if uid not in SUPPORT_STAFF or author.get('id')!=uid or author.get('bot') or not discord_auth.snow(mid) or not isinstance(content,str):return None
     content=re.sub(r'^<@!?[0-9]+>\s+','',content)
     match=re.match(r'^-(claim|reply|close)(?:\s+|$)',content,re.I)
     if not match:return None
@@ -228,7 +276,7 @@ def route_command(c,uid,cid,m,epoch):
     explicit=re.match(r'^MDPD-TKT-([0-9]{1,12})(?:\s+|$)',rest,re.I)
     ref=m.get('message_reference') or {}
     eligible=[dict(r) for r in c.execute("""SELECT t.*,d.notice AS dm_notice FROM contact_channel_notices d JOIN contact_tickets t ON t.id=d.ticket_id
-       WHERE d.notice<>'' AND CAST(d.notice AS INTEGER)<CAST(? AS INTEGER)""",(mid,))]
+       WHERE d.notice<>'' AND d.channel_id=? AND CAST(d.notice AS INTEGER)<CAST(? AS INTEGER)""",(cid,mid))]
     target=None
     if explicit:
         target=next((r for r in eligible if r['id']==int(explicit.group(1))),None);rest=rest[explicit.end():].strip()
@@ -260,11 +308,22 @@ def route_command(c,uid,cid,m,epoch):
     return result
 def poll_one(db,levels,epoch):
     with db() as c:
-        row=c.execute('SELECT cursor FROM contact_channel_cursor WHERE id=1').fetchone()
-        if not row:return
-        cursor=int(row[0])
+        row=c.execute("""SELECT d.ticket_id,d.channel_id,d.cursor FROM contact_channel_notices d JOIN contact_tickets t ON t.id=d.ticket_id
+            WHERE d.channel_id<>? AND d.channel_id<>'' AND d.notice<>'' AND t.status<>'Closed' AND d.next_poll<=?
+            ORDER BY d.next_poll,d.ticket_id LIMIT 1""",(SUPPORT_CHANNEL,epoch)).fetchone()
+        if row:
+            rid,cid,cursor=row;cursor=int(cursor)
+            c.execute('UPDATE contact_channel_notices SET next_poll=? WHERE ticket_id=?',(epoch+10,rid))
+        else:rid=None
+        legacy=c.execute("SELECT cursor FROM contact_channel_cursor WHERE id=1 AND EXISTS(SELECT 1 FROM contact_channel_notices d JOIN contact_tickets t ON t.id=d.ticket_id WHERE d.channel_id=? AND t.status<>'Closed')",(SUPPORT_CHANNEL,)).fetchone()
+    if row:poll_channel(db,epoch,cid,cursor,rid)
+    if legacy:poll_channel(db,epoch,SUPPORT_CHANNEL,int(legacy[0]),None)
+def poll_channel(db,epoch,cid,cursor,rid):
     guild=channel_context()
-    base='/channels/'+SUPPORT_CHANNEL+'/messages';messages=[];before='';complete=False
+    if rid is not None:
+        botid=discord_auth.bot('/users/@me')['id']
+        ensure_ticket_channel(guild,botid,rid,cid)
+    base='/channels/'+cid+'/messages';messages=[];before='';complete=False
     for _ in range(10):
         batch=discord_auth.bot(base+'?limit=100'+('&before='+before if before else ''))
         if not batch:complete=True;break
@@ -281,23 +340,29 @@ def poll_one(db,levels,epoch):
         for m in sorted(messages,key=lambda m:int(m['id'])):
             uid=m.get('author',{}).get('id')
             if uid not in valid:continue
-            result=route_command(c,uid,SUPPORT_CHANNEL,m,epoch)
+            result=route_command(c,uid,cid,m,epoch)
             if result:acks.append((m['id'],result))
-        if messages:c.execute('UPDATE contact_channel_cursor SET cursor=? WHERE id=1 AND CAST(cursor AS INTEGER)<CAST(? AS INTEGER)',(str(max(int(m['id']) for m in messages)),str(max(int(m['id']) for m in messages))))
+        if messages:
+            newest=str(max(int(m['id']) for m in messages))
+            if rid is None:c.execute('UPDATE contact_channel_cursor SET cursor=? WHERE id=1 AND CAST(cursor AS INTEGER)<CAST(? AS INTEGER)',(newest,newest))
+            else:c.execute('UPDATE contact_channel_notices SET cursor=? WHERE ticket_id=? AND CAST(cursor AS INTEGER)<CAST(? AS INTEGER)',(newest,rid,newest))
     for mid,result in acks:
-        try:post(result,'support-channel-ack:'+mid)
+        try:post(result,'support-channel-ack:'+mid,cid)
         except discord_auth.DiscordError:pass
 def sync_one(db,epoch):
     with db() as c:
-        raw=c.execute("""SELECT t.*,d.notice AS channel_notice FROM contact_channel_notices d JOIN contact_tickets t ON t.id=d.ticket_id
+        raw=c.execute("""SELECT t.*,d.notice AS channel_notice,d.channel_id AS delivery_channel FROM contact_channel_notices d JOIN contact_tickets t ON t.id=d.ticket_id
           WHERE d.notice<>'' AND d.next_sync<=? AND d.synced<>CASE WHEN t.status IN ('Closed','Claimed') THEN t.status||':'||t.assignee ELSE 'open' END
           ORDER BY d.next_sync,t.id LIMIT 1""",(epoch,)).fetchone()
         if not raw:return
         row=dict(raw);rid=row['id'];state=desired(row)
         c.execute('UPDATE contact_channel_notices SET next_sync=? WHERE ticket_id=?',(epoch+60,rid))
     try:
-        channel_context()
-        discord_auth.bot('/channels/'+SUPPORT_CHANNEL+'/messages/'+row['channel_notice'],method='PATCH',data={'embeds':embeds(row),'allowed_mentions':{'parse':[]}})
+        guild=channel_context();cid=row['delivery_channel']
+        if cid!=SUPPORT_CHANNEL:
+            botid=discord_auth.bot('/users/@me')['id']
+            ensure_ticket_channel(guild,botid,rid,cid)
+        discord_auth.bot('/channels/'+cid+'/messages/'+row['channel_notice'],method='PATCH',data={'embeds':embeds(row),'allowed_mentions':{'parse':[]}})
         with db() as c:c.execute('UPDATE contact_channel_notices SET synced=? WHERE ticket_id=?',(state,rid))
     except discord_auth.DiscordError as e:print('[MDPD] Support channel status sync retry: '+str(e)[:160],flush=True)
 def worker(db,levels):
