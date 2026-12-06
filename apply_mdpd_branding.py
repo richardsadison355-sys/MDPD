@@ -44,7 +44,7 @@ asset.thumbnail((600,600))
 asset.save(root/'mdpd-official-logo.png')
 (root/'app.js').write_text(js+'\n'+Path('mdpd_form_branding.js').read_text())
 p=root/'style.css';p.write_text(p.read_text()+'\n'+Path('mdpd_branding.css').read_text())
-p=root/'index.html';s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=mdpd-green-gold-48',s);s=re.sub(r'/style\.css\?v=[^"\x27 ]+','/style.css?v=mdpd-green-gold-48',s);p.write_text(s)
+p=root/'index.html';s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=mdpd-dark-green-gold-49',s);s=re.sub(r'/style\.css\?v=[^"\x27 ]+','/style.css?v=mdpd-dark-green-gold-49',s);p.write_text(s)
 # Route the normalized logo explicitly so archive-specific static whitelists cannot hide it.
 p=Path('app.py');s=p.read_text();needle='        if website_release_notice.marker(self,method,path): return'
 assert s.count(needle)==1
@@ -54,3 +54,6 @@ s=s.replace(needle,needle+"""
             self.send_response(200); self.send_header('Content-Type','image/png'); self.send_header('Content-Length',str(len(raw))); self.send_header('Cache-Control','public, max-age=3600'); self.end_headers(); self.wfile.write(raw); return""")
 p.write_text(s)
 print('Unified MDPD form and theme branding applied.',flush=True)
+
+import json
+p=root/'manifest.webmanifest';m=json.loads(p.read_text());m.update(theme_color='#103b2b',background_color='#092a1e');p.write_text(json.dumps(m))

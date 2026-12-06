@@ -36,3 +36,28 @@ dialog{border:1px solid #c6d4c7;border-top:4px solid #d4af52}
 .mdpd-form-masthead small{display:block;color:#e9d38d;font-size:10px;font-weight:700;letter-spacing:.08em;line-height:1.5}
 .mdpd-form-masthead .mdpd-form-label{display:block;color:#dfebdf;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
 @media(max-width:600px){.mdpd-form-masthead{gap:10px;padding:12px}.mdpd-form-masthead img{width:48px;height:48px}.mdpd-form-masthead strong{font-size:13px}}
+
+/* Full green/gold surfaces; retain high-contrast text and semantic alerts. */
+:root{color-scheme:dark;--bg:#092a1e;--panel:#153f2e;--panel2:#204c36;--line:#56764e;--text:#f4e5b6;--muted:#c8d5b2;--accent:#d4af52;--gold:#e6c66d;--blue:#d4af52}
+body,.shell,.content,.main,.public,.hero,.password-gate{background:#092a1e;color:var(--text)}
+.card,.panel,.record,.stat,dialog,.modal,.modalbody,#modalbody,.ride-modal,.recruitment-form,.recruitment-review-record,.recruitment-metrics,.recruitment-fields,.division-question,.record-sheet,.record-sheet .police-section,#police-report-form .record-sheet,#police-report-form .police-section,.recruitment-fields .division-question,.recruitment-fields .division-question label,.roster-reader{background:#153f2e!important;color:var(--text)!important;border-color:#56764e}
+.heading h2,h1,h2,h3,h4,.card h3,.panel h3,.hero h1,.hero h1 span,.stat strong,.recruitment-metrics strong,.recruitment-review-summary strong,.manual-loa-form h3,.division-application h3{color:#e6c66d!important}
+.muted,small,.recruitment-metrics small,.recruitment-notice,.record-sheet label,#police-report-form label,.record-sheet .police-value strong{color:#c8d5b2!important}
+.pre,.record-sheet .pre,label,legend{color:var(--text)}
+input:not([type=checkbox]):not([type=radio]),textarea,select,#police-report-form input,#police-report-form textarea,#police-report-form select,.record-sheet input,.record-sheet textarea,.record-sheet select,.recruitment-fields textarea{background:#0d3023!important;color:#f4e5b6!important;border-color:#729065!important}
+input::placeholder,textarea::placeholder{color:#aebf9f;opacity:1}
+input:focus,textarea:focus,select:focus{outline-color:#d4af52;border-color:#d4af52!important;box-shadow:0 0 0 3px #d4af5230}
+button:not(.primary):not(.danger):not(.navbtn),.quick-grid button{background:#245039;color:#f4e5b6;border-color:#77905e}
+button:not(.primary):not(.danger):hover{background:#315d42;color:#ffe7a2}
+a{color:#e6c66d}
+th,.record-sheet .police-section h3,#police-report-form .police-section h3,.manual-loa-form h3,.division-application h3{background:#204c36!important;color:#e6c66d!important;border-color:#b9953e}
+td,tr,fieldset,.record-sheet .police-value,.record-sheet .formgrid>div{border-color:#56764e}
+.tag{background:#284f36;color:#f4e5b6;border-color:#8c9b64}
+.tag.good{background:#24553a;color:#d7edb8;border-color:#729065}
+.tag.warn,.notice,.review-note,.recruitment-warning{background:#4a401e;color:#ffe5a0;border-color:#b9953e}
+.tag.bad,.formerror,#toast.error{background:#54282b;color:#ffd2c9;border-color:#a75c5c}
+#toast{background:#204c36;color:#f4e5b6;border-color:#b9953e}
+.mdpd-form-masthead img{background:transparent}
+.manual-loa-header .manual-loa-close{background:#245039;color:#f4e5b6}
+.recruitment-stepper span,.quiz-option,.recruitment-study details{background:#204c36;color:#f4e5b6;border-color:#56764e}
+.recruitment-stepper span[aria-current=step]{background:#d4af52;color:#103b2b}
