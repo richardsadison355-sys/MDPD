@@ -44,7 +44,7 @@ asset.thumbnail((600,600))
 asset.save(root/'mdpd-official-logo.png')
 (root/'app.js').write_text(js+'\n'+Path('mdpd_form_branding.js').read_text())
 p=root/'style.css';p.write_text(p.read_text()+'\n'+Path('mdpd_branding.css').read_text())
-p=root/'index.html';s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=mdpd-dark-green-gold-49',s);s=re.sub(r'/style\.css\?v=[^"\x27 ]+','/style.css?v=mdpd-dark-green-gold-49',s);p.write_text(s)
+p=root/'index.html';s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=mdpd-portal-brand-50',s);s=re.sub(r'/style\.css\?v=[^"\x27 ]+','/style.css?v=mdpd-portal-brand-50',s);p.write_text(s)
 # Route the normalized logo explicitly so archive-specific static whitelists cannot hide it.
 p=Path('app.py');s=p.read_text();needle='        if website_release_notice.marker(self,method,path): return'
 assert s.count(needle)==1

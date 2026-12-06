@@ -21,3 +21,28 @@ if(typeof document!=='undefined'){
  const start=()=>{mdpdBrandForms();const root=document.querySelector('#app')||document.body;if(root&&typeof MutationObserver!=='undefined')new MutationObserver(()=>mdpdBrandForms()).observe(root,{childList:true,subtree:true});};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 }
+
+/* Hide hosting-provider addresses in visible chrome, never modify actual links or user-entered records. */
+function mdpdHideHostingLabels(root){
+ if(!root)return;
+ const pattern=/(?:https?:\/\/)?(?:[a-z0-9-]+-)?production\.up\.railway\.app(?:\/)?/gi;
+ const scope=root.nodeType===3?root.parentElement:root;
+ if(!scope||scope.closest?.('script,style,textarea,input,select,pre,.pre,[contenteditable="true"]'))return;
+ const clean=node=>{
+   if(node.parentElement?.closest('script,style,textarea,input,select,pre,.pre,[contenteditable="true"]'))return;
+   const old=node.nodeValue;if(!old||!old.toLowerCase().includes('production.up.railway.app'))return;
+   const updated=old.replace(pattern,'MDPD Personnel Portal');
+   if(updated!==old)node.nodeValue=updated;
+ };
+ if(root.nodeType===3){clean(root);return;}
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ let node;while((node=walker.nextNode()))clean(node);
+}
+if(typeof document!=='undefined'){
+ const hideStart=()=>{
+   document.title=document.title.replace(/(?:https?:\/\/)?(?:[a-z0-9-]+-)?production\.up\.railway\.app(?:\/)?/gi,'MDPD Personnel Portal');
+   mdpdHideHostingLabels(document.body);
+   if(typeof MutationObserver!=='undefined')new MutationObserver(records=>{for(const r of records){if(r.type==='characterData')mdpdHideHostingLabels(r.target);else for(const node of r.addedNodes)mdpdHideHostingLabels(node)}}).observe(document.body,{childList:true,subtree:true,characterData:true});
+ };
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',hideStart,{once:true});else hideStart();
+}
