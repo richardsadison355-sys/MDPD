@@ -13,13 +13,13 @@ assert d.discover_mapping(roles,levels,{'123456789012345681':'Cadet'},'123456789
 assert d.cap_user({'rank':'Officer','level':2},'Captain',levels)['level']==2
 assert d.cap_user({'rank':'Chief','level':7},'Officer',levels)['rank']=='Officer'
 assert d.cap_user({'rank':'Captain','level':3},'Captain',levels)['level']==3
-try:d.rank_for({'roles':['999999999999999999']},levels)
-except d.DiscordError:pass
-else:raise AssertionError('Unmapped role must not grant access')
+assert d.rank_for({'roles':['999999999999999999']},levels)=='Cadet'
+assert d.rank_for({'roles':[]},levels)=='Cadet'
+assert d.cap_user({'rank':'Chief','level':7},'Cadet',levels)=={'rank':'Cadet','level':0}
 c=sqlite3.connect(':memory:');c.execute('CREATE TABLE users(id INTEGER PRIMARY KEY)')
 d.migrate(c);d.migrate(c)
 assert d.REDIRECT.endswith('/api/discord/callback')
-print('Discord tests passed: role-ID mapping, no privilege escalation, fail-closed unmapped role, idempotent migration')
+print('Discord tests passed: role-ID mapping, no privilege escalation, minimum Cadet fallback, idempotent migration')
 
 # Distinct flow cookies survive independent simultaneous sign-in attempts.
 from urllib.parse import urlparse,parse_qs
@@ -138,3 +138,9 @@ try:
     assert not result['banner_animated'] and not result['banner_animation_exception']
 finally:d.bot=saved_bot
 print('Account-specific banner exception tests passed.')
+
+# Existing Discord-created personnel lose elevated access when their rank role is removed.
+p.execute('UPDATE users SET active=1 WHERE username=?',('discord-'+uid,))
+assert run({'user':{'id':uid,'username':'test-personnel'},'roles':[]})=='updated'
+assert one(p,'SELECT rank,level FROM users WHERE username=?',('discord-'+uid,))=={'rank':'Cadet','level':0}
+print('Unranked Discord session fallback, rank removal and minimum privilege tests passed.')

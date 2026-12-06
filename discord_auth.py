@@ -133,7 +133,9 @@ def rank_for(m,levels,c=None):
     roles=mapping(levels,c=c)
     ranks=[roles[r] for r in m.get('roles',[]) if r in roles]
     order=list(levels)
-    if not ranks:raise DiscordError('No approved MDPD rank role is assigned.')
+    if not ranks:
+        if 'Cadet' not in levels:raise DiscordError('Minimum Cadet rank unavailable.')
+        return 'Cadet'
     return max(ranks,key=lambda r:(levels[r],order.index(r)))
 def cap_user(u,rank,levels):
     if rank not in levels or u['rank'] not in levels:raise DiscordError('Invalid rank.')
@@ -206,6 +208,7 @@ def callback(h,c,levels,one,audit,now,hashpw):
         stage='membership'
         m=member(uid,access=access,fresh=True)
         stage='rank'
+        if m.get('user',{}).get('bot') or m.get('user',{}).get('system'):raise DiscordError('Human server member required.')
         rank=rank_for(m,levels,c)
         stage='account'
         c.execute('BEGIN IMMEDIATE')
@@ -247,20 +250,23 @@ def provision_member(c,m,role_map,levels,one,audit,now,hashpw):
     if not isinstance(m.get('roles'),list):raise DiscordError('Invalid membership data.')
     order=list(levels)
     ranks=[role_map[r] for r in m['roles'] if r in role_map]
-    if not ranks:return 'unranked'
-    rank=max(ranks,key=lambda r:(levels[r],order.index(r)))
+    # Unranked members can create minimum-access accounts on their own OAuth login.
+    # Do not mass-provision unranked community members; downgrade existing links.
+    rank=max(ranks,key=lambda r:(levels[r],order.index(r))) if ranks else 'Cadet'
     name=str(user.get('username') or uid)[:100]
     display=str(m.get('nick') or user.get('global_name') or name)[:100]
     local=one(c,'SELECT u.* FROM users u JOIN discord_links l ON l.user_id=u.id WHERE l.discord_id=?',(uid,))
     if local:
         if not local['active'] or local['deleted']:return 'inactive'
         if local['rank'] not in levels:return 'conflict'
+        if not ranks and not local['username'].startswith('discord-'):return 'unchanged'
         if local['rank']==rank and local['level']==levels[rank]:return 'unchanged'
         promotion=order.index(rank)>order.index(local['rank']) or levels[rank]>local['level']
         if promotion and one(c,"SELECT id FROM discipline WHERE user_id=? AND kind='Strike' AND expires>? LIMIT 1",(local['id'],int(time.time()))):return 'strike_blocked'
         c.execute('UPDATE users SET rank=?,level=? WHERE id=?',(rank,levels[rank],local['id']))
         audit(c,local,'Discord rank synchronized',local['rank']+' → '+rank)
         return 'updated'
+    if not ranks:return 'unranked'
     # Names are not verified identity claims; do not attach an existing account by name.
     if one(c,'SELECT id FROM users WHERE username=? COLLATE NOCASE OR username=? COLLATE NOCASE OR discord=? COLLATE NOCASE OR discord=? COLLATE NOCASE OR callsign=?',('discord-'+uid,name,name,uid,'D-'+uid)):return 'conflict'
     i=c.execute('INSERT INTO users(username,password,discord,fivem,rank,callsign,level,must_change,created,display_name,must_complete_profile) VALUES(?,?,?,?,?,?,?,?,?,?,?)',('discord-'+uid,hashpw(secrets.token_urlsafe(48)),name,display,rank,'D-'+uid,levels[rank],0,now(),display,1)).lastrowid
@@ -272,7 +278,6 @@ def provision_sweep(db,levels,one,audit,now,hashpw):
     if not ready():raise DiscordError('Discord configuration incomplete.')
     catalog=role_catalog(fresh=True)
     with db() as c:mp=mapping(levels,catalog,c)
-    if not mp:raise DiscordError('No approved role bindings.')
     # Read the actual server membership from Discord; never accept user-submitted roles.
     counts={k:0 for k in ('created','updated','unchanged','inactive','conflict','strike_blocked','unranked','skipped')}
     after='0'
@@ -313,7 +318,7 @@ def verify_session(c,u,s,levels,one):
     if d and link['discord_id']!=d['discord_id']:return None,None
     try:
         m=member(link['discord_id'])
-        if m.get('user',{}).get('bot'):return None,None
+        if m.get('user',{}).get('bot') or m.get('user',{}).get('system'):return None,None
         rank=rank_for(m,levels,c)
         s['discord_rank']=rank;s['discord_role_ids']=m['roles']
         return cap_user(u,rank,levels),s
