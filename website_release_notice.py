@@ -79,12 +79,37 @@ def deliver(db,r,now):
     with db() as c:c.execute('UPDATE website_release_announcements SET message_id=? WHERE sha=?',(receipt['id'],r['sha']))
     print('[MDPD] Website announcement delivered: '+r['sha'][:10]+' message '+receipt['id'],flush=True)
     return True
+def edit_original(db,r):
+    original='1579031785147473932'
+    original_sha='fd7b1e45603fa59704232997a983d3a74478741a'
+    with db() as c:
+        init(c)
+        c.execute('CREATE TABLE IF NOT EXISTS website_notice_edits (name TEXT PRIMARY KEY)')
+        if c.execute("SELECT 1 FROM website_notice_edits WHERE name='dec6-format'").fetchone():return False
+    channel=discord_auth.bot('/channels/'+CHANNEL)
+    if str(channel.get('guild_id'))!=discord_auth.config()['GUILD_ID']:raise discord_auth.DiscordError('Announcement channel mismatch')
+    path='/channels/'+CHANNEL+'/messages/'+original
+    message=discord_auth.bot(path)
+    if message.get('author',{}).get('id')!=discord_auth.bot('/users/@me').get('id'):raise discord_auth.DiscordError('Original author mismatch')
+    data=payload({'sha':original_sha},True)
+    data.pop('nonce',None);data.pop('enforce_nonce',None)
+    data['content']='';data['allowed_mentions']={'parse':[]}
+    receipt=discord_auth.bot(path,method='PATCH',data=data)
+    if receipt.get('id')!=original:raise discord_auth.DiscordError('Edit not confirmed')
+    with db() as c:
+        c.execute("INSERT OR IGNORE INTO website_notice_edits VALUES('dec6-format')")
+        c.execute('INSERT OR REPLACE INTO website_release_announcements(sha,message_id) VALUES(?,?)',(r['sha'],original))
+    print('[MDPD] Original announcement edited without ping: '+original,flush=True)
+    return True
+
 def worker(db):
     r=release()
     if not r:return
     time.sleep(30)
     while True:
         try:
-            if public_live(r) and deliver(db,r,int(time.time())):return
+            if public_live(r):
+                if edit_original(db,r):return
+                if deliver(db,r,int(time.time())):return
         except Exception as e:print('[MDPD] Website announcement retry: '+type(e).__name__,flush=True)
         time.sleep(30)
