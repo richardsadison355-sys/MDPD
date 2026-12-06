@@ -83,3 +83,18 @@ with patch.object(m.discord_auth,'config',return_value={'GUILD_ID':m.GUILD}),pat
     m.sync_one(db,t+80);m.sync_one(db,t+80)
     assert any('has been closed' in str(kw.get('data')) for path,kw in calls)
 print('Two designated Discord DMs, first-claim ownership, inactive copy notification, reply deduplication and closed ticket history passed.')
+
+# Verify maximum size across submission, storage, display and Discord.
+assert 'maxlength="3000"' in m.form() and ' / 3000 characters' in m.JS
+with db() as tc:long_token=m.issue_form_token(tc)
+long_message='A'*3000
+long_post=Handler({'action':'create',**data,'message':long_message,'form_token':long_token},'null')
+assert m.public_route(long_post,'POST',m.PATH,db) and long_post.status==201
+long_key=__import__('re').search(r'id="ticket-access-key" class="ticket-key" readonly value="([^"]+)"',long_post.wfile.getvalue().decode()).group(1)
+long_row=m.lookup(c,'',long_key)
+assert long_row['message']==long_message and long_message in m.ticket(c,long_row,long_key)
+assert long_message in m.embed(long_row,a)['description'] and len(m.embed(long_row,a)['description'])<=4096
+with db() as tc:too_long_token=m.issue_form_token(tc)
+too_long=Handler({'action':'create',**data,'message':'B'*3001,'form_token':too_long_token},'null')
+assert m.public_route(too_long,'POST',m.PATH,db) and too_long.status==400
+print('3000-character support message accepted, preserved in Discord embed and inbox; 3001 rejected.')
