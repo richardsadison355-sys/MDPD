@@ -55,4 +55,5 @@ for size in sizes:
     assert Image.open(root/f'mdpd-app-icon-{size}.png').size==(size,size)
 assert Image.open(root/'mdpd-app-maskable-512.png').size==(512,512)
 assert len(m['icons'])==3 and all((root/i['src'][1:]).is_file() for i in m['icons'])
+p=root/'index.html';s=p.read_text();p.write_text(s.replace('/app.js?v=discord-entry-52','/app.js?v=roster-restored-55'))
 print('Official logo favicon, Apple touch icon and Android install icon tests passed.',flush=True)

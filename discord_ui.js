@@ -31,7 +31,7 @@ async function prepareProfileAvatar(file){
 }
 const managementNavigation=[
  ['Workspace',[['Overview','Dashboard'],['Messages','Inbox']]],
- ['Personnel',[['Roster','Personnel Directory'],['Attendance','Attendance'],['Activity','Activity Records'],['Leave Requests','Leave Requests'],['LOA Requests','Leave Requests'],['Promotions','Promotion Requests'],['Promotion Requests','Promotion Requests'],['Training Scores','Training Records']]],
+ ['Personnel',[['Roster','Roster'],['Attendance','Attendance'],['Activity','Activity Records'],['Leave Requests','Leave Requests'],['LOA Requests','Leave Requests'],['Promotions','Promotion Requests'],['Promotion Requests','Promotion Requests'],['Training Scores','Training Records']]],
  ['Personnel / Unit',[['Ride Along','Ride Along'],['LOA Personnel','LOA Personnel'],['Activity Log','Activity Log'],['Activity Log Review','Activity Log Review']]],
  ['Police Operations',[['Division List','Division List'],['Reports','Police Reports'],['Report Review','Report Review'],['Radio SOP','Radio Procedures'],['SOP Library','Policy Library']]],
  ['Training & Development',[['Evaluation Writing','Field Training Evaluations'],['Training SOP','Training Handbook']]],
@@ -48,6 +48,25 @@ function modernNavigation(){
  if(!S?.user)return;
  const side=document.querySelector('.sidebar'),bar=document.querySelector('.topbar');if(!side||!bar)return;
  for(const b of side.querySelectorAll('.navbtn[data-action="nav"][data-id]')){if(['My Profile','My Files'].includes(b.dataset.id)||legacyApplicationTab(b.dataset.id)||legacyApplicationTab(b.textContent))b.remove()}
+ // Official roster is available to every signed-in personnel rank.
+ const rosterButtons=[...side.querySelectorAll('.navbtn[data-action="nav"][data-id="Roster"]')];
+ let rosterButton=rosterButtons.shift();
+ for(const duplicate of rosterButtons)duplicate.remove();
+ if(!rosterButton){
+  rosterButton=document.createElement('button');rosterButton.type='button';rosterButton.className='navbtn';rosterButton.dataset.action='nav';rosterButton.dataset.id='Roster';rosterButton.textContent='Roster';
+  const existingMenu=side.querySelector('.management-menu');
+  if(existingMenu){
+   let personnel=[...existingMenu.querySelectorAll('.management-section')].find(x=>x.querySelector('.management-section-label')?.textContent==='Personnel');
+   if(!personnel){personnel=document.createElement('section');personnel.className='management-section';const label=document.createElement('div');label.className='management-section-label';label.textContent='Personnel';personnel.append(label);existingMenu.append(personnel)}
+   personnel.append(rosterButton);
+  }else side.append(rosterButton);
+ }
+ rosterButton.textContent='Roster';
+ const phone=document.querySelector('.phone-tabs');
+ if(phone&&!phone.querySelector('[data-id="Roster"]')){
+  const mobileRoster=document.createElement('button');mobileRoster.type='button';mobileRoster.dataset.action='nav';mobileRoster.dataset.id='Roster';mobileRoster.textContent='Roster';
+  const home=phone.querySelector('[data-id="Overview"]');if(home)home.after(mobileRoster);else phone.prepend(mobileRoster);
+ }
  const buttons=[...side.querySelectorAll('.navbtn[data-action="nav"][data-id]')];
  if(buttons.length&&!side.querySelector('.management-menu')){
   const originalGroups=new Map();
@@ -80,7 +99,7 @@ function modernNavigation(){
   side.addEventListener('scroll',()=>{if(side.isConnected&&(side.clientHeight>0))managementScroll=side.scrollTop},{passive:true});
  }
  for(const b of side.querySelectorAll('.navbtn[data-action="nav"]')){b.classList.toggle('active',page===b.dataset.id);if(page===b.dataset.id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
- const mobileNames={Overview:'Dashboard',Roster:'Personnel','SOP Library':'Policies',Messages:'Inbox'};
+ const mobileNames={Overview:'Dashboard',Roster:'Roster','SOP Library':'Policies',Messages:'Inbox'};
  for(const b of document.querySelectorAll('.phone-tabs button')){if(legacyApplicationTab(b.dataset.id)||legacyApplicationTab(b.textContent)){b.remove();continue;}const label=mobileNames[b.dataset.id]||(b.dataset.action==='mobile'?'Menu':b.textContent.trim());const count=b.dataset.id==='Messages'?b.textContent.match(/\(\d+\)/)?.[0]:null;b.textContent=label+(count?' '+count:'')}
  if(!bar.querySelector('.nav-breadcrumb')){const crumb=document.createElement('div');crumb.className='nav-breadcrumb';crumb.textContent=managementNames[page]||page;bar.prepend(crumb)}
  const wrapper=bar.querySelector('.discord-header-avatar');
