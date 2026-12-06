@@ -10,6 +10,15 @@ function mdpdModernLanding(){
  const root=hero.closest('.public'),header=root.querySelector('.pubnav');if(!header)return;
  // Only enhance the signed-out recruitment landing page; leave login controls and handlers in place.
  hero.dataset.mdpdLanding='yes';hero.id='mdpd-home';hero.classList.add('landing-hero');root.classList.add('landing-public');
+ // Replace legacy public header actions rather than appending a second navigation bar.
+ const originalBrand=header.querySelector('.brand');
+ if(originalBrand){header.replaceChildren(originalBrand)}
+ else{
+  const brandLink=document.createElement('a');brandLink.className='landing-header-brand';brandLink.href='#mdpd-home';brandLink.innerHTML='<img src="/mdpd-official-logo.png" alt="MDPD logo"><span>MDPD <small>ATLANTIC COAST ROLEPLAY</small></span>';header.replaceChildren(brandLink);
+ }
+ for(const control of header.querySelectorAll('button,a,[role="button"]')){
+  if(/^(?:log\s*in|login|sign\s*in|sign\s*in\s*to\s*portal|personnel\s*login)$/i.test((control.textContent||'').trim())||/^(?:login|public-login|show-login|sign-in|signin)$/.test(control.dataset.action||''))control.remove();
+ }
  const nav=document.createElement('div');nav.className='landing-nav-wrap';nav.innerHTML=mdpdLandingNav();header.append(nav);
 
  // Move the real authentication controls into a closed native dialog; do not duplicate forms.
@@ -17,7 +26,10 @@ function mdpdModernLanding(){
  signIn.innerHTML='<div class="landing-login-shell"><aside class="landing-login-brand"><img src="/mdpd-official-logo.png" alt="MDPD logo"><small>ATLANTIC COAST ROLEPLAY</small><h2>Miami-Dade<br>Police Department</h2><p>Official personnel access</p><div class="landing-login-rule"></div><p>Professionalism. Integrity. Accountability.</p><small>Fictional roleplay community</small></aside><section class="landing-login-content"><button type="button" class="landing-login-close" data-landing-login-close aria-label="Close personnel login">×</button><small class="landing-kicker">PERSONNEL PORTAL</small><h2 id="landing-login-title">Welcome back.</h2><p>Sign in to your departmental account.</p><div class="landing-login-controls"></div></section></div>';
  panel.removeAttribute('id');panel.classList.add('landing-auth','landing-auth-modal');
  signIn.querySelector('.landing-login-controls').append(panel);
- const loginForm=panel.querySelector('form:has(input[type="password"])');if(loginForm)loginForm.classList.add('landing-local-form');
+ const loginForm=panel.querySelector('form:has(input[type="password"])');if(loginForm){loginForm.classList.add('landing-local-form');const password=loginForm.querySelector('input[type="password"]');password.autocomplete='current-password';const username=loginForm.querySelector('input[name="username"]');if(username)username.autocomplete='username';}
+ // Improve legibility without changing endpoints, field names or the Discord flow.
+ const discord=panel.querySelector('.discord-login');if(discord){const details=discord.querySelector('p.muted');if(details){const disclosure=document.createElement('details');disclosure.className='landing-login-help';const title=document.createElement('summary');title.textContent='How Discord sign-in works';details.before(disclosure);disclosure.append(title,details);}}
+
  // The original Discord login block and password form remain untouched.
  for(const child of [...hero.children])child.hidden=true;
  const intro=document.createElement('section');intro.className='landing-intro';intro.innerHTML='<img src="/mdpd-official-logo.png" alt="MDPD logo"><small class="landing-kicker">ATLANTIC COAST ROLEPLAY</small><h1>Your department.<br><span>Connected.</span></h1><p>Welcome to the Miami-Dade Police Department Personnel Portal. Access training, departmental resources and personnel services in one dedicated roleplay workspace.</p><p class="landing-motto">Professionalism · Integrity · Accountability</p>';
