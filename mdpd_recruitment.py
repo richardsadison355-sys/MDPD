@@ -4,6 +4,8 @@ from html import escape
 from urllib.parse import parse_qs,urlsplit
 from datetime import datetime,timezone
 from division_center import command_clearance
+import discord_auth
+APPROVAL_ROLES=('1577444644118069279','1577444645196136630')
 QUESTIONS=[["motivation","Why do you want to join MDPD?","Explain your interest in our department, what you hope to contribute and why you are choosing Atlantic Coast RP."],["experience","Describe your roleplay experience.","Discuss previous communities, responsibilities, relevant training and what you learned. New players may explain how they plan to learn."],["professionalism","What does professional police roleplay mean to you?","Explain how you would represent the department, communicate respectfully and maintain fair roleplay."],["policy","How would you respond if you were unsure about a departmental policy?","Describe how you would seek clarification, follow the chain of command and avoid acting outside your authorization."],["conflict","How would you handle a disagreement with another player?","Explain how you would de-escalate an out-of-character dispute, respect server rules and seek staff assistance."],["driving","Explain our expectations for safe departmental driving.","Describe the difference between routine patrol and authorized Code 3 or pursuit roleplay, and why driving accountability matters."],["accountability","How would you comply with body camera and reporting requirements?","Explain how you would document your roleplay, respond to a request for footage and report mistakes honestly."],["teamwork","Describe a time you worked as part of a team.","Explain your contribution, how you communicated and how you handled feedback or a challenge."],["availability","What is your availability for patrols, briefings and training?","Provide your time zone and typical availability. Explain how you would communicate absences or scheduling conflicts."],["development","How would you approach the academy and field training process?","Describe your learning goals, willingness to accept correction and how you would demonstrate readiness for independent roleplay."]]
 def migrate(c):
     c.execute("""CREATE TABLE IF NOT EXISTS mdpd_recruitment(
@@ -12,6 +14,9 @@ def migrate(c):
     status TEXT NOT NULL DEFAULT 'Pending Review', reviewer TEXT NOT NULL DEFAULT '',
     review_note TEXT NOT NULL DEFAULT '', reviewed TEXT NOT NULL DEFAULT '')""")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS mdpd_recruitment_pending ON mdpd_recruitment(discord_id) WHERE status='Pending Review'")
+    columns={r[1] for r in c.execute('PRAGMA table_info(mdpd_recruitment)')}
+    for name,definition in [('role_status',"TEXT NOT NULL DEFAULT 'Not requested'"),('role_note',"TEXT NOT NULL DEFAULT ''"),('role_next_attempt','INTEGER NOT NULL DEFAULT 0')]:
+        if name not in columns:c.execute('ALTER TABLE mdpd_recruitment ADD COLUMN '+name+' '+definition)
 def validate(d):
     def field(key,minimum,maximum):
         value=d.get(key,'')
@@ -47,11 +52,52 @@ def review(c,u,d,levels,require,audit,now,integer):
     rid=integer(d,'id');decision=d.get('decision');note=d.get('review_note','')
     require(decision in ('Approved','Denied'),'Invalid decision.',400)
     require(isinstance(note,str) and 3<=len(note.strip())<=3000,'Provide review notes.',400)
+    if decision=='Approved':require(d.get('identity_verified')=='yes','Confirm that you verified the applicant Discord identity.',400)
     reviewer=(u.get('display_name') or u.get('fivem') or u.get('username') or 'Command')+' / '+u['rank']
-    changed=c.execute("UPDATE mdpd_recruitment SET status=?,reviewer=?,review_note=?,reviewed=? WHERE id=? AND status='Pending Review'",(decision,reviewer,note.strip(),now(),rid)).rowcount
+    changed=c.execute("UPDATE mdpd_recruitment SET status=?,reviewer=?,review_note=?,reviewed=?,role_status=?,role_note=?,role_next_attempt=0 WHERE id=? AND status='Pending Review'",(decision,reviewer,note.strip(),now(),'Queued' if decision=='Approved' else 'Not applicable','Awaiting Discord role assignment' if decision=='Approved' else '',rid)).rowcount
     require(changed==1,'Application no longer pending.',409)
     audit(c,u,'Department application '+decision.lower(),'MDPD-APP-'+str(rid))
     return {'number':'MDPD-APP-'+str(rid)}
+def assign_roles(uid):
+    # Only the two configured recruitment roles, never arbitrary client role IDs.
+    if discord_auth.config()['GUILD_ID']!='1577067731960991847':raise discord_auth.DiscordError('Configured server mismatch.')
+    catalog={r['id']:r for r in discord_auth.role_catalog(fresh=True)}
+    for rid in APPROVAL_ROLES:
+        role=catalog.get(rid)
+        if not role or role.get('managed') or rid==discord_auth.config()['GUILD_ID']:
+            raise discord_auth.DiscordError('Configured recruitment role is missing or managed.')
+        if int(role.get('permissions','0')) & (8|32|268435456):
+            raise discord_auth.DiscordError('Recruitment role has administrative permissions; check role configuration.')
+    member=discord_auth.member(uid,fresh=True)
+    if member.get('user',{}).get('bot'):raise discord_auth.DiscordError('Cannot assign recruitment roles to a bot.')
+    for rid in APPROVAL_ROLES:
+        if rid not in member['roles']:
+            discord_auth.bot(discord_auth.guild_path()+'/members/'+uid+'/roles/'+rid,method='PUT')
+    confirmed=discord_auth.member(uid,fresh=True)
+    if not set(APPROVAL_ROLES).issubset(confirmed['roles']):raise discord_auth.DiscordError('Both role assignments have not yet been confirmed.')
+    return 'Both configured Discord roles verified.'
+def process_roles(db,epoch=None):
+    epoch=int(time.time()) if epoch is None else epoch
+    with db() as c:
+        row=c.execute("SELECT id,discord_id FROM mdpd_recruitment WHERE status='Approved' AND role_status IN ('Queued','Retrying') AND role_next_attempt<=? ORDER BY id LIMIT 1",(epoch,)).fetchone()
+        if not row:return False
+        rid,uid=row[0],row[1]
+        if c.execute("UPDATE mdpd_recruitment SET role_status='Retrying',role_next_attempt=? WHERE id=? AND status='Approved' AND role_status IN ('Queued','Retrying') AND role_next_attempt<=?",(epoch+300,rid,epoch)).rowcount!=1:return False
+    try:
+        note=assign_roles(uid);status='Assigned'
+    except discord_auth.DiscordError as e:
+        status='Retrying';note=str(e)[:300]
+    except Exception:
+        status='Retrying';note='Discord role assignment unavailable. Check bot permissions and role configuration.'
+    with db() as c:
+        c.execute('UPDATE mdpd_recruitment SET role_status=?,role_note=? WHERE id=? AND status=\'Approved\'',(status,note,rid))
+    print('[MDPD] Recruitment role assignment MDPD-APP-'+str(rid)+': '+status,flush=True)
+    return True
+def role_worker(db):
+    while True:
+        try:process_roles(db)
+        except Exception as e:print('[MDPD] Recruitment role worker retry: '+type(e).__name__,flush=True)
+        time.sleep(15)
 CSS="""*{box-sizing:border-box}body{margin:0;background:#f0f4f1;color:#193b2a;font:16px system-ui,sans-serif;line-height:1.55}header{background:#103b2b;color:#fff;border-bottom:4px solid #d4af52;padding:22px max(20px,calc((100vw - 900px)/2))}header small{color:#e6ce85;letter-spacing:.14em;font-weight:700}header h1{font-size:clamp(25px,5vw,40px);line-height:1.12;margin:8px 0}header p{margin:0;color:#dbe9df}main{max-width:900px;margin:24px auto;padding:0 16px 40px}a{color:#1c6440;font-weight:650}header a{color:#fff}.panel{background:white;border:1px solid #cbdad0;border-radius:16px;padding:clamp(18px,4vw,32px);margin:18px 0;box-shadow:0 8px 24px #103b2b0b}h2{margin:0 0 8px;font-size:24px}h3{font-size:17px;margin:0 0 8px}.muted{color:#53695b;font-size:14px}label{display:block;font-weight:650;margin:18px 0 6px}input,textarea{font:inherit;width:100%;border:1px solid #b8c9bd;border-radius:9px;padding:12px;background:#f8faf9;color:#173a28}textarea{min-height:125px;resize:vertical}input:focus,textarea:focus{outline:2px solid #36794e;outline-offset:2px}.question{border-top:1px solid #dce6df;padding:18px 0}.question label{margin:0}.num{color:#8b6a19;font-weight:750;margin-right:8px}.question p{margin:6px 0 12px}.actions{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:24px}button,.button{font:inherit;font-weight:700;border:1px solid #1b5537;background:#174a35;color:white;padding:12px 20px;border-radius:9px;cursor:pointer;text-decoration:none}button.secondary{background:white;color:#174a35}.check{display:flex;align-items:flex-start;gap:10px}.check input{width:20px;margin-top:5px;flex:none}.error{padding:14px;border-left:4px solid #a13b37;background:#fff1f0;color:#822e2a}.progress{display:none}.enhanced .progress{display:block}.progress progress{width:100%;accent-color:#174a35;height:12px}.steps{display:flex;gap:8px;flex-wrap:wrap;color:#52695a;font-size:13px}.steps span{padding:6px 10px;background:#e6eee8;border-radius:6px}.steps span[aria-current=step]{background:#174a35;color:white}.wizard-controls{display:none}.enhanced .wizard-controls{display:flex}.enhanced .fallback-submit{display:none}[hidden]{display:none!important}.trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.receipt{font-size:28px;font-weight:750;color:#174a35}footer{font-size:12px;color:#53695b;text-align:center}"""
 def shell(body):
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MDPD Recruitment | Atlantic Coast RP</title><style>'+CSS+'</style><script defer src="/api/mdpd-apply.js"></script></head><body><header><small>ATLANTIC COAST ROLEPLAY • RECRUITMENT</small><h1>Miami-Dade Police Department</h1><p>Serve with integrity. Lead with professionalism.</p></header><main><a href="/">← Return to personnel portal</a>'+body+'<footer>MDPD • Office of Command Staff • Fictional roleplay recruitment, not real-world employment</footer></main></body></html>'
