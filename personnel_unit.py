@@ -9,6 +9,11 @@ LOG_FIELDS=[('session_date','Activity date','date'),('start','Shift start','time
 def migrate(c):
     c.execute("""CREATE TABLE IF NOT EXISTS personnel_rides(id INTEGER PRIMARY KEY AUTOINCREMENT,author_id INTEGER NOT NULL REFERENCES users(id),author_name TEXT NOT NULL,target_id INTEGER REFERENCES users(id),discord_id TEXT NOT NULL DEFAULT '',recipient TEXT NOT NULL,details TEXT NOT NULL,created TEXT NOT NULL,dm_status TEXT NOT NULL DEFAULT 'Not requested',next_attempt INTEGER NOT NULL DEFAULT 0)""")
     c.execute("""CREATE TABLE IF NOT EXISTS personnel_activity_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id INTEGER NOT NULL REFERENCES users(id),author_name TEXT NOT NULL,details TEXT NOT NULL,created TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'Pending Review',reviewer TEXT NOT NULL DEFAULT '',review_note TEXT NOT NULL DEFAULT '',reviewed TEXT NOT NULL DEFAULT '')""")
+    cols={r[1] for r in c.execute('PRAGMA table_info(personnel_rides)')}
+    for k in ('signed_by','signed_at'):
+        if k not in cols:c.execute("ALTER TABLE personnel_rides ADD COLUMN "+k+" TEXT NOT NULL DEFAULT ''")
+    if 'signature_status' not in cols:c.execute("ALTER TABLE personnel_rides ADD COLUMN signature_status TEXT NOT NULL DEFAULT 'Legacy record'")
+    c.execute("""CREATE TABLE IF NOT EXISTS personnel_loa(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),author TEXT NOT NULL,start TEXT NOT NULL,return_date TEXT NOT NULL,reason TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'Pending',created TEXT NOT NULL,reviewer TEXT NOT NULL DEFAULT '',note TEXT NOT NULL DEFAULT '',reviewed TEXT NOT NULL DEFAULT '')""")
     c.execute('CREATE INDEX IF NOT EXISTS personnel_rides_recipient ON personnel_rides(target_id,discord_id)')
     c.execute('CREATE INDEX IF NOT EXISTS personnel_activity_owner ON personnel_activity_logs(user_id,id)')
 def active(u):
@@ -39,9 +44,9 @@ def state(c,u,levels,rows):
     logs=rows(c,'SELECT * FROM personnel_activity_logs WHERE user_id=? ORDER BY id DESC',(u['id'],))
     queue=rows(c,'SELECT * FROM personnel_activity_logs ORDER BY id DESC') if cmd else []
     # Make copies before decoding: non-trainers may share the same records.
-    def unpack(rs):return [{**r,'details':json.loads(r['details'])} for r in rs]
+    def unpack(rs):return [{**r,'details':json.loads(r['details']),'can_sign':bool(r.get('signature_status')=='Pending Signature' and r.get('author_id')!=u['id'] and ((r.get('target_id')==u['id'] and (not r.get('discord_id') or uid==r.get('discord_id'))) or (r.get('target_id') is None and uid and uid==r.get('discord_id'))))} for r in rs]
     people=rows(c,'SELECT id,display_name,fivem,rank,callsign FROM users WHERE active=1 AND deleted=0 AND id<>? ORDER BY callsign',(u['id'],)) if tr else []
-    return {'trainer':tr,'command':cmd,'rides':unpack(rides),'my_rides':unpack(my),'logs':unpack(logs),'queue':unpack(queue),'people':people}
+    return {'trainer':tr,'command':cmd,'rides':unpack(rides),'my_rides':unpack(my),'logs':unpack(logs),'queue':unpack(queue),'people':people,'loa':rows(c,'SELECT * FROM personnel_loa WHERE user_id=? ORDER BY id DESC',(u['id'],)),'loa_queue':rows(c,'SELECT * FROM personnel_loa ORDER BY id DESC') if cmd else []}
 def create_ride(c,u,d,levels,require,one,integer,audit,now):
     require(trainer(c,u,levels),'Authorized FTO or Captain+ required.',403)
     detail=fields(d,RIDE_FIELDS,require)
@@ -65,8 +70,38 @@ def create_ride(c,u,d,levels,require,one,integer,audit,now):
         require(not member.get('user',{}).get('bot'),'Choose a human server member.',400)
         require(not c.execute('SELECT 1 FROM discord_links WHERE user_id=? AND discord_id=?',(u['id'],uid)).fetchone(),'Cannot create a ride-along for yourself.',400)
     recipient=identity(t) if t else ('Discord member '+uid)
-    rid=c.execute('INSERT INTO personnel_rides(author_id,author_name,target_id,discord_id,recipient,details,created,dm_status) VALUES(?,?,?,?,?,?,?,?)',(u['id'],identity(u),t['id'] if t else None,uid,recipient,json.dumps(detail,ensure_ascii=False),now(),'Queued' if uid else 'No linked Discord ID')).lastrowid
+    rid=c.execute('INSERT INTO personnel_rides(author_id,author_name,target_id,discord_id,recipient,details,created,dm_status,signature_status) VALUES(?,?,?,?,?,?,?,?,?)',(u['id'],identity(u),t['id'] if t else None,uid,recipient,json.dumps(detail,ensure_ascii=False),now(),'Queued' if uid else 'No linked Discord ID','Pending Signature')).lastrowid
     audit(c,u,'Ride-along created','RA-'+str(rid));return {'number':'RA-'+str(rid)}
+def sign_ride(c,u,d,require,one,integer,audit,now):
+    require(active(u),'Active personnel required.',403)
+    r=one(c,'SELECT * FROM personnel_rides WHERE id=?',(integer(d,'id'),))
+    link=c.execute('SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],)).fetchone()
+    require(r and r['author_id']!=u['id'] and (r['target_id']==u['id'] or (r['target_id'] is None and link and link[0]==r['discord_id'])),'Only the recipient may sign.',403)
+    require(not r['discord_id'] or (link and link[0]==r['discord_id']),'Verify your Discord account first.',403)
+    require(d.get('certify')=='yes','Confirm acknowledgment.',400)
+    require(c.execute("UPDATE personnel_rides SET signature_status='Signed',signed_by=?,signed_at=?,target_id=COALESCE(target_id,?) WHERE id=? AND signature_status='Pending Signature'",(identity(u),now(),u['id'],r['id'])).rowcount==1,'Already signed or historical record.',409)
+    audit(c,u,'Ride-along signed','RA-'+str(r['id']))
+    return {'number':'RA-'+str(r['id'])}
+def create_loa(c,u,d,require,audit,now):
+    require(active(u),'Active personnel required.',403)
+    start,end=d.get('start',''),d.get('return_date','')
+    try:valid=date.fromisoformat(start)<date.fromisoformat(end)
+    except (ValueError,TypeError):valid=False
+    require(valid,'Return date must follow start date.',400)
+    reason=d.get('reason','')
+    require(isinstance(reason,str) and 3<=len(reason.strip())<=3000,'Enter a reason.',400)
+    require(not c.execute("SELECT 1 FROM personnel_loa WHERE user_id=? AND status IN ('Pending','Approved') AND start<? AND return_date>?",(u['id'],end,start)).fetchone(),'Overlapping leave request.',409)
+    rid=c.execute('INSERT INTO personnel_loa(user_id,author,start,return_date,reason,created) VALUES(?,?,?,?,?,?)',(u['id'],identity(u),start,end,reason.strip(),now())).lastrowid
+    audit(c,u,'LOA requested','LOA-'+str(rid));return {'number':'LOA-'+str(rid)}
+def review_loa(c,u,d,levels,require,one,integer,audit,now):
+    require(command_clearance(u,levels),'Captain+ required.',403)
+    r=one(c,'SELECT * FROM personnel_loa WHERE id=?',(integer(d,'id'),))
+    require(r and r['status']=='Pending','Request not pending.',409)
+    require(r['user_id']!=u['id'],'Independent review required.',403)
+    decision,note=d.get('decision'),d.get('note','')
+    require(decision in ('Approved','Denied') and isinstance(note,str) and 3<=len(note.strip())<=3000,'Select decision and enter notes.',400)
+    require(c.execute("UPDATE personnel_loa SET status=?,reviewer=?,note=?,reviewed=? WHERE id=? AND status='Pending'",(decision,identity(u),note.strip(),now(),r['id'])).rowcount==1,'Already reviewed.',409)
+    audit(c,u,'LOA '+decision,'LOA-'+str(r['id']));return {'number':'LOA-'+str(r['id'])}
 def create_log(c,u,d,require,audit,now):
     require(active(u),'Active personnel account required.',403)
     detail=fields(d,LOG_FIELDS,require)
@@ -96,7 +131,7 @@ def deliver(db,now):
             channel=discord_auth.bot('/users/@me/channels',method='POST',data={'recipient_id':uid})
             if not discord_auth.snow(channel.get('id')):continue
             # Only a record reference is sent to Discord; detailed evaluations stay private.
-            receipt=discord_auth.bot('/channels/'+channel['id']+'/messages',method='POST',data={'content':'MDPD | Field Training Division\nA ride-along record (RA-'+str(rid)+') has been created for your account. Open https://mdpd-production.up.railway.app/ and sign in or link your verified Discord account to view it in My Personnel File. Contact your FTO with questions.','allowed_mentions':{'parse':[]},'nonce':'ride-'+str(rid),'enforce_nonce':True})
+            receipt=discord_auth.bot('/channels/'+channel['id']+'/messages',method='POST',data={'content':'MDPD | Field Training Division\nA ride-along record (RA-'+str(rid)+') has been created for your account. Open https://mdpd-production.up.railway.app/ and sign in or link your verified Discord account to view it in My Personnel File. Review the full record and select Sign ride-along to acknowledge receipt.','components':[{'type':1,'components':[{'type':2,'style':5,'label':'Review & Sign','url':'https://mdpd-production.up.railway.app/?ride_sign='+str(rid)}]}],'allowed_mentions':{'parse':[]},'nonce':'ride-'+str(rid),'enforce_nonce':True})
             if not discord_auth.snow(receipt.get('id')):continue
             with db() as c:c.execute("UPDATE personnel_rides SET dm_status='Delivered' WHERE id=?",(rid,))
         except discord_auth.DiscordError:

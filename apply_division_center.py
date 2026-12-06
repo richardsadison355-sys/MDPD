@@ -16,7 +16,7 @@ for name in ('Divisions','Division','Division Management','Divisional Access Lev
 s=rep(s," const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];"," const aliases=['Division List','Divisions','Division','Division Management','Divisional Access Levels','Division Document Center'];const matches=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')].filter(b=>aliases.includes(b.dataset.id));let b=matches.shift();if(!b){b=document.createElement('button');b.type='button';b.className='navbtn';side.append(b);}b.dataset.action='nav';b.dataset.id='Division List';b.textContent='Division List';for(const duplicate of matches)duplicate.remove();\n const buttons=[...side.querySelectorAll('.navbtn[data-action=\"nav\"][data-id]')];")
 p.write_text(s+'\n'+Path('division_center_ui.js').read_text())
 p=Path('static/index.html');s=p.read_text()
-s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=assignments-removed-42')
+s=rep(s,'/app.js?v=discord-login-fix-17','/app.js?v=ride-loa-43')
 p.write_text(s)
 
 # Queue a private notice in the same transaction as a newly issued strike.
@@ -74,12 +74,12 @@ p=Path('app.py');s=p.read_text()
 s=rep(s,'import division_forms\n','import division_forms\nimport personnel_unit\n')
 s=rep(s,'        division_forms.migrate(c)','        division_forms.migrate(c)\n        personnel_unit.migrate(c)')
 s=rep(s,"        out['division_forms']=division_forms.state(c,u,ROLE_LEVELS,rows,out['division_list'])","        out['division_forms']=division_forms.state(c,u,ROLE_LEVELS,rows,out['division_list'])\n        out['personnel_unit']=personnel_unit.state(c,u,ROLE_LEVELS,rows)")
-s=rep(s,"        if a=='division-form-submit':","        if a=='personnel-ride-create':\n            return personnel_unit.create_ride(c,u,d,ROLE_LEVELS,require,one,integer,audit,now)\n        if a=='personnel-log-create':\n            return personnel_unit.create_log(c,u,d,require,audit,now)\n        if a=='personnel-log-review':\n            return personnel_unit.review_log(c,u,d,ROLE_LEVELS,require,one,integer,audit,now)\n        if a=='division-form-submit':")
+s=rep(s,"        if a=='division-form-submit':","        if a=='personnel-ride-create':\n            return personnel_unit.create_ride(c,u,d,ROLE_LEVELS,require,one,integer,audit,now)\n        if a=='personnel-ride-sign':\n            return personnel_unit.sign_ride(c,u,d,require,one,integer,audit,now)\n        if a=='personnel-loa-create':\n            return personnel_unit.create_loa(c,u,d,require,audit,now)\n        if a=='personnel-loa-review':\n            return personnel_unit.review_loa(c,u,d,ROLE_LEVELS,require,one,integer,audit,now)\n        if a=='personnel-log-create':\n            return personnel_unit.create_log(c,u,d,require,audit,now)\n        if a=='personnel-log-review':\n            return personnel_unit.review_log(c,u,d,ROLE_LEVELS,require,one,integer,audit,now)\n        if a=='division-form-submit':")
 s=rep(s,"threading.Thread(target=division_strike_notice.worker,args=(db,),daemon=True,name='division-strike-notice').start();","threading.Thread(target=division_strike_notice.worker,args=(db,),daemon=True,name='division-strike-notice').start(); threading.Thread(target=personnel_unit.worker,args=(db,),daemon=True,name='personnel-ride-notice').start();")
 p.write_text(s)
 p=Path('static/app.js');s=p.read_text()
 s=rep(s,"case 'Quick Links':return quickLinksView();","case 'Ride Along':return rideAlongView();\ncase 'Activity Log':return activityLogView();\ncase 'Activity Log Review':return activityLogReviewView();")
-s=rep(s,"...(policeAccess()?[['Reports','Radio SOP','Quick Links']]:[])","...(policeAccess()?[['Reports','Radio SOP']]:[]),['Ride Along','Activity Log',...(S.personnel_unit?.command?['Activity Log Review']:[])]")
+s=rep(s,"...(policeAccess()?[['Reports','Radio SOP','Quick Links']]:[])","...(policeAccess()?[['Reports','Radio SOP']]:[]),['Ride Along','Activity Log','LOA Personnel',...(S.personnel_unit?.command?['Activity Log Review','LOA Management']:[])]")
 s=rep(s,"case 'My Files':return disciplineView(true);","case 'My Files':return disciplineView(true)+personnelFileAdditions();")
 p.write_text(s+'\n'+Path('personnel_unit_ui.js').read_text())
 
@@ -120,3 +120,10 @@ s=rep(s,"        personnel_unit.migrate(c)","""        personnel_unit.migrate(c)
         if 'google_course_oauth' in retired_tables:
             c.execute("DELETE FROM google_course_oauth")""")
 p.write_text(s)
+
+p=Path('static/app.js');s=p.read_text()
+s=rep(s,"case 'Ride Along':return rideAlongView();","case 'LOA Personnel':return loaPersonnelView();\ncase 'LOA Management':return loaManagementView();\ncase 'Ride Along':return rideAlongView();")
+p.write_text(s)
+p=Path('static/style.css');p.write_text(p.read_text()+'''
+.ride-modal{width:min(820px,calc(100% - 28px));max-height:90dvh;overflow:auto;padding:0;border:1px solid #c7d5ca;border-radius:16px;background:white;color:#183b29;box-shadow:0 20px 70px #0005}.ride-modal::backdrop{background:#10281faa;backdrop-filter:blur(3px)}.ride-modal .card{margin:0;padding:24px}.ride-head{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:3px solid #d4af52;padding-bottom:12px}.ride-modal input,.ride-modal textarea,.ride-modal select{width:100%;box-sizing:border-box;border-radius:8px;padding:10px}.ride-modal input[type=checkbox]{width:auto}.ride-modal h3{margin-top:20px}
+''')

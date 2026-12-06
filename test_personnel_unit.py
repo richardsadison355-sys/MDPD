@@ -42,3 +42,15 @@ deny(lambda:p.review_log(c,f,d,levels,req,one,integer,audit,now),403)
 p.review_log(c,cmd,d,levels,req,one,integer,audit,now)
 assert p.state(c,o,levels,rows)['logs'][0]['status']=='Approved'
 print('Ride-along authorization, linked and later-linked recipient files, activity log privacy and command approval tests passed.')
+
+assert p.state(c,o,levels,rows)['my_rides'][0]['can_sign']
+deny(lambda:p.sign_ride(c,f,{'id':'1','certify':'yes'},req,one,integer,audit,now),403)
+p.sign_ride(c,o,{'id':'1','certify':'yes'},req,one,integer,audit,now)
+assert p.state(c,o,levels,rows)['my_rides'][0]['signature_status']=='Signed'
+deny(lambda:p.sign_ride(c,o,{'id':'1','certify':'yes'},req,one,integer,audit,now),409)
+p.create_loa(c,o,{'start':'2026-12-10','return_date':'2026-12-15','reason':'Personal leave'},req,audit,now)
+assert len(p.state(c,o,levels,rows)['loa'])==1 and not p.state(c,other,levels,rows)['loa']
+deny(lambda:p.review_loa(c,f,{'id':'1','decision':'Approved','note':'Approved'},levels,req,one,integer,audit,now),403)
+p.review_loa(c,cmd,{'id':'1','decision':'Approved','note':'Approved'},levels,req,one,integer,audit,now)
+assert p.state(c,o,levels,rows)['loa'][0]['status']=='Approved'
+print('Recipient signature and private LOA approval tests passed.')
