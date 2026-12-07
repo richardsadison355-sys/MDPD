@@ -111,3 +111,31 @@ body{background:var(--bg);color:var(--text)}
 .landing-integrated-portal .landing-login-page{margin:42px auto 0!important;width:min(1140px,calc(100% - 48px))!important}
 .landing-integrated-portal .pubnav{color:#fff!important}
 @media(max-width:800px){.landing-public.landing-login-route.landing-integrated-portal{padding:0 0 18px!important}.landing-integrated-portal .landing-login-page{width:calc(100% - 28px)!important;margin:22px auto 0!important}}
+
+/* Final authenticated/login palette for old forms, standalone dialogs and native browser controls. */
+:root{color-scheme:light}
+:is(.shell,.password-gate,.profile-gate,.landing-login-route) .mdpd-form-masthead,
+:is(dialog,.modal,.modalbody,#modalbody) .mdpd-form-masthead{background:#102b4d!important;border-bottom:3px solid #477fb6!important;color:#fff!important}
+:is(.shell,.password-gate,.profile-gate,dialog,.modal) .mdpd-form-masthead strong{color:#fff!important}
+:is(.shell,.password-gate,.profile-gate,dialog,.modal) .mdpd-form-masthead small,
+:is(.shell,.password-gate,.profile-gate,dialog,.modal) .mdpd-form-masthead .mdpd-form-label{color:#dce8f6!important}
+:is(dialog,.modal,.modalbody,#modalbody,.ride-modal,.record-sheet,.recruitment-form,.recruitment-review-record,.recruitment-metrics,.recruitment-fields,.division-question,.roster-reader){background:#fff!important;color:#14243b!important;border-color:#d5dfeb!important;color-scheme:light}
+dialog{border-top:3px solid #315c8b!important;box-shadow:0 20px 70px #102b4d33!important}
+dialog::backdrop{background:#0b1c3280!important}
+:is(.record-sheet,#police-report-form) .police-section{background:#f7f9fc!important;color:#14243b!important;border-color:#d5dfeb!important}
+:is(.record-sheet,#police-report-form) .police-section h3,.manual-loa-form h3,.division-application h3{background:#edf3fa!important;color:#102b4d!important;border-color:#9db4ce!important}
+:is(dialog,.modal,.modalbody,#modalbody,.record-sheet,#police-report-form,.password-gate,.profile-gate) :is(input:not([type=checkbox]):not([type=radio]),textarea,select){background:#fff!important;color:#14243b!important;border-color:#b8c9dc!important;accent-color:#173e6c}
+:is(dialog,.modal,.modalbody,#modalbody,.record-sheet,#police-report-form,.password-gate,.profile-gate) :is(label,legend,h2,h3,h4){color:#102b4d!important}
+:is(dialog,.modal,.modalbody,#modalbody,.record-sheet,#police-report-form) :is(small,.muted){color:#43566e!important}
+:is(dialog,.modal,.password-gate,.profile-gate) button.primary,.manual-loa-header{background:#173e6c!important;color:#fff!important;border-color:#173e6c!important}
+.manual-loa-header :is(h2,h3,small,p),.manual-loa-header .manual-loa-close{color:#fff!important}
+.manual-loa-header .manual-loa-close{background:#285b91!important;border-color:#9db4ce!important}
+:is(dialog,.modal,.password-gate,.profile-gate) button.danger{background:#fff1f2!important;color:#962638!important;border-color:#e6bdc3!important}
+.landing-login-route .landing-login-content .landing-auth-modal .mdpd-main-login-label{color:#102b4d!important;font-weight:800!important}
+.landing-login-route .landing-login-content .landing-auth-modal .discord-login{border-color:#d5dfeb!important}
+.landing-login-route .landing-login-content .landing-auth-modal :is(.landing-login-help,details,summary){color:#173e6c!important;background:#f3f6fa!important;border-color:#d5dfeb!important}
+.landing-login-route .landing-login-content .landing-auth-modal :is(input,select,textarea){color-scheme:light;accent-color:#173e6c}
+.landing-login-route .landing-login-content .landing-auth-modal input:focus{border-color:#315c8b!important;box-shadow:0 0 0 3px #315c8b22!important}
+.landing-login-route .landing-login-content .landing-auth-modal .notice{background:#edf3fa!important;border-color:#b8c9dc!important;color:#173e6c!important}
+.landing-login-route .landing-login-content .landing-auth-modal .formerror{background:#fff1f2!important;color:#962638!important;border-color:#e6bdc3!important}
+.landing-login-route .landing-login-content .landing-auth-modal .formerror:empty{display:none!important}

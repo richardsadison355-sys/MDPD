@@ -1,63 +1,63 @@
 
-/* Final visual layer: MDPD green and gold on every portal surface. */
-:root{--bg:#eef3ee;--panel:#fff;--panel2:#e5eee5;--line:#c4d3c5;--text:#183528;--muted:#526b5a;--accent:#174a35;--blue:#174a35;--gold:#88651e;--mdpd-dark:#103b2b;--mdpd-deep:#092a1e;--mdpd-gold:#d4af52;--mdpd-light:#f6e8bd}
+/* Final visual layer: MDPD navy and white base across portal surfaces. */
+:root{--bg:#f3f6fa;--panel:#fff;--panel2:#e9eff8;--line:#d5dfeb;--text:#14243b;--muted:#43566e;--accent:#173e6c;--blue:#173e6c;--gold:#315c8b;--mdpd-dark:#102b4d;--mdpd-deep:#0b1c32;--mdpd-gold:#315c8b;--mdpd-light:#e3edf9}
 body{background:var(--bg);color:var(--text)}
-.sidebar,.sidebar.open,.pubnav{background:linear-gradient(155deg,#174a35,#092a1e);color:white}
-.sidebar .management-section-label,.sidebar .navlabel{color:#e8cc80}
-.sidebar .management-menu .navbtn.active{background:#285c40;border-color:#d4af52;box-shadow:inset 3px 0 #d4af52}
-.topbar{background:#103b2b;color:white;border-bottom:3px solid #d4af52}
-.topbar .nav-breadcrumb,.topbar .eyebrow,.topbar small,.topbar .muted{color:#e8ebd9}
-.topbar .header-files-button{background:#214d37;color:#f7e9b6;border-color:#bda35e}
-.phone-tabs{background:#103b2b!important;border-top:2px solid #d4af52!important}
-.phone-tabs button{background:transparent;color:#e0ecdf}
-.phone-tabs button[aria-current=page]{background:#d4af52;color:#103b2b;border-color:#d4af52}
-button.primary,.application-open,a.primary,.mdpd-apply-button,.discord-button{background:#d4af52!important;border:1px solid #b9953e!important;color:#103324!important;font-weight:750}
-button.primary:hover,.application-open:hover,a.primary:hover,.mdpd-apply-button:hover,.discord-button:hover{background:#e7c97b!important;color:#103324!important}
+.sidebar,.sidebar.open,.pubnav{background:linear-gradient(155deg,#173e6c,#0b1c32);color:white}
+.sidebar .management-section-label,.sidebar .navlabel{color:#d1e1f5}
+.sidebar .management-menu .navbtn.active{background:#234b76;border-color:#315c8b;box-shadow:inset 3px 0 #315c8b}
+.topbar{background:#102b4d;color:white;border-bottom:3px solid #315c8b}
+.topbar .nav-breadcrumb,.topbar .eyebrow,.topbar small,.topbar .muted{color:#dce8f6}
+.topbar .header-files-button{background:#173e6c;color:#fff;border-color:#9db4ce}
+.phone-tabs{background:#102b4d!important;border-top:2px solid #315c8b!important}
+.phone-tabs button{background:transparent;color:#e3edf9}
+.phone-tabs button[aria-current=page]{background:#315c8b;color:#fff;border-color:#315c8b}
+button.primary,.application-open,a.primary,.mdpd-apply-button,.discord-button{background:#315c8b!important;border:1px solid #9db4ce!important;color:#fff!important;font-weight:750}
+button.primary:hover,.application-open:hover,a.primary:hover,.mdpd-apply-button:hover,.discord-button:hover{background:#285b91!important;color:#fff!important}
 button.danger{background:#fff2f1!important;color:#9c2730!important;border-color:#e5c4c4!important}
-button{border-radius:8px}a{color:#174a35}
-.card,.panel,.record{border:1px solid #c8d7c9;border-radius:12px}
-.stat{border-top:4px solid #d4af52}
-.heading h2,.card h3,.panel h3{color:#103b2b}
-input,textarea,select{background:#fff;border-color:#b5c9b9;color:#183528;accent-color:#174a35;border-radius:8px}
-input:focus,textarea:focus,select:focus{border-color:#174a35;box-shadow:0 0 0 3px #174a3520}
-th{background:#174a35;color:#fff;border-bottom:2px solid #d4af52}
-dialog{border:1px solid #c6d4c7;border-top:4px solid #d4af52}
-.record-sheet,.record-sheet .police-section,#police-report-form .record-sheet,#police-report-form .police-section{background:#f4f8f3;color:#183528;border-color:#bfd0c0}
-.record-sheet .police-section h3,#police-report-form .police-section h3{background:#174a35;color:#fff;border:0;border-bottom:2px solid #d4af52;font-weight:650}
-.record-sheet .police-value,.record-sheet .formgrid>div{border-color:#c4d3c5}
-#police-report-form input,#police-report-form textarea,#police-report-form select,.record-sheet input,.record-sheet textarea,.record-sheet select{background:white;border:1px solid #b9ccba;color:#183528;border-radius:6px;padding:9px}
-#police-report-form label,.record-sheet label,.record-sheet .police-value strong{color:#315b43}
-.division-application h3,.manual-loa-form h3{background:#e8efe6;color:#103b2b;border-left:4px solid #d4af52;padding:10px}
-.recruitment-banner,.manual-loa-header{background:#103b2b;color:#fff;border-bottom:4px solid #d4af52}
+button{border-radius:8px}a{color:#173e6c}
+.card,.panel,.record{border:1px solid #d5dfeb;border-radius:12px}
+.stat{border-top:4px solid #315c8b}
+.heading h2,.card h3,.panel h3{color:#102b4d}
+input,textarea,select{background:#fff;border-color:#b8c9dc;color:#14243b;accent-color:#173e6c;border-radius:8px}
+input:focus,textarea:focus,select:focus{border-color:#173e6c;box-shadow:0 0 0 3px #173e6c20}
+th{background:#173e6c;color:#fff;border-bottom:2px solid #315c8b}
+dialog{border:1px solid #d5dfeb;border-top:4px solid #315c8b}
+.record-sheet,.record-sheet .police-section,#police-report-form .record-sheet,#police-report-form .police-section{background:#f7f9fc;color:#14243b;border-color:#d5dfeb}
+.record-sheet .police-section h3,#police-report-form .police-section h3{background:#173e6c;color:#fff;border:0;border-bottom:2px solid #315c8b;font-weight:650}
+.record-sheet .police-value,.record-sheet .formgrid>div{border-color:#d5dfeb}
+#police-report-form input,#police-report-form textarea,#police-report-form select,.record-sheet input,.record-sheet textarea,.record-sheet select{background:white;border:1px solid #b8c9dc;color:#14243b;border-radius:6px;padding:9px}
+#police-report-form label,.record-sheet label,.record-sheet .police-value strong{color:#234b76}
+.division-application h3,.manual-loa-form h3{background:#edf3fa;color:#102b4d;border-left:4px solid #315c8b;padding:10px}
+.recruitment-banner,.manual-loa-header{background:#102b4d;color:#fff;border-bottom:4px solid #315c8b}
 .recruitment-banner h2,.recruitment-banner h3{color:white}
-.mdpd-form-masthead{display:flex;align-items:center;gap:14px;background:#103b2b;color:#fff;border-radius:10px;border-bottom:4px solid #d4af52;padding:14px 16px;margin:0 0 18px;width:100%;grid-column:1/-1;flex:1 0 100%;box-sizing:border-box;text-align:left}
+.mdpd-form-masthead{display:flex;align-items:center;gap:14px;background:#102b4d;color:#fff;border-radius:10px;border-bottom:4px solid #315c8b;padding:14px 16px;margin:0 0 18px;width:100%;grid-column:1/-1;flex:1 0 100%;box-sizing:border-box;text-align:left}
 .mdpd-form-masthead img{display:block;object-fit:contain;width:62px;height:62px;flex:none;background:#fff;border-radius:8px;padding:4px}
 .mdpd-form-masthead strong{display:block;color:#fff;font-size:15px;line-height:1.3}
-.mdpd-form-masthead small{display:block;color:#e9d38d;font-size:10px;font-weight:700;letter-spacing:.08em;line-height:1.5}
-.mdpd-form-masthead .mdpd-form-label{display:block;color:#dfebdf;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
+.mdpd-form-masthead small{display:block;color:#d1e1f5;font-size:10px;font-weight:700;letter-spacing:.08em;line-height:1.5}
+.mdpd-form-masthead .mdpd-form-label{display:block;color:#e3edf9;font-size:12px;margin-top:3px;overflow-wrap:anywhere}
 @media(max-width:600px){.mdpd-form-masthead{gap:10px;padding:12px}.mdpd-form-masthead img{width:48px;height:48px}.mdpd-form-masthead strong{font-size:13px}}
 
-/* Full green/gold surfaces; retain high-contrast text and semantic alerts. */
-:root{color-scheme:dark;--bg:#092a1e;--panel:#153f2e;--panel2:#204c36;--line:#56764e;--text:#f4e5b6;--muted:#c8d5b2;--accent:#d4af52;--gold:#e6c66d;--blue:#d4af52}
-body,.shell,.content,.main,.public,.hero,.password-gate{background:#092a1e;color:var(--text)}
-.card,.panel,.record,.stat,dialog,.modal,.modalbody,#modalbody,.ride-modal,.recruitment-form,.recruitment-review-record,.recruitment-metrics,.recruitment-fields,.division-question,.record-sheet,.record-sheet .police-section,#police-report-form .record-sheet,#police-report-form .police-section,.recruitment-fields .division-question,.recruitment-fields .division-question label,.roster-reader{background:#153f2e!important;color:var(--text)!important;border-color:#56764e}
-.heading h2,h1,h2,h3,h4,.card h3,.panel h3,.hero h1,.hero h1 span,.stat strong,.recruitment-metrics strong,.recruitment-review-summary strong,.manual-loa-form h3,.division-application h3{color:#e6c66d!important}
-.muted,small,.recruitment-metrics small,.recruitment-notice,.record-sheet label,#police-report-form label,.record-sheet .police-value strong{color:#c8d5b2!important}
+/* Full navy/white surfaces; retain high-contrast text and semantic alerts. */
+:root{color-scheme:light;--bg:#f3f6fa;--panel:#fff;--panel2:#edf3fa;--line:#d5dfeb;--text:#14243b;--muted:#43566e;--accent:#315c8b;--gold:#102b4d;--blue:#315c8b}
+body,.shell,.content,.main,.public,.hero,.password-gate{background:#f3f6fa;color:var(--text)}
+.card,.panel,.record,.stat,dialog,.modal,.modalbody,#modalbody,.ride-modal,.recruitment-form,.recruitment-review-record,.recruitment-metrics,.recruitment-fields,.division-question,.record-sheet,.record-sheet .police-section,#police-report-form .record-sheet,#police-report-form .police-section,.recruitment-fields .division-question,.recruitment-fields .division-question label,.roster-reader{background:#fff!important;color:var(--text)!important;border-color:#d5dfeb}
+.heading h2,h1,h2,h3,h4,.card h3,.panel h3,.hero h1,.hero h1 span,.stat strong,.recruitment-metrics strong,.recruitment-review-summary strong,.manual-loa-form h3,.division-application h3{color:#102b4d!important}
+.muted,small,.recruitment-metrics small,.recruitment-notice,.record-sheet label,#police-report-form label,.record-sheet .police-value strong{color:#43566e!important}
 .pre,.record-sheet .pre,label,legend{color:var(--text)}
-input:not([type=checkbox]):not([type=radio]),textarea,select,#police-report-form input,#police-report-form textarea,#police-report-form select,.record-sheet input,.record-sheet textarea,.record-sheet select,.recruitment-fields textarea{background:#0d3023!important;color:#f4e5b6!important;border-color:#729065!important}
-input::placeholder,textarea::placeholder{color:#aebf9f;opacity:1}
-input:focus,textarea:focus,select:focus{outline-color:#d4af52;border-color:#d4af52!important;box-shadow:0 0 0 3px #d4af5230}
-button:not(.primary):not(.danger):not(.navbtn),.quick-grid button{background:#245039;color:#f4e5b6;border-color:#77905e}
-button:not(.primary):not(.danger):hover{background:#315d42;color:#ffe7a2}
-a{color:#e6c66d}
-th,.record-sheet .police-section h3,#police-report-form .police-section h3,.manual-loa-form h3,.division-application h3{background:#204c36!important;color:#e6c66d!important;border-color:#b9953e}
-td,tr,fieldset,.record-sheet .police-value,.record-sheet .formgrid>div{border-color:#56764e}
-.tag{background:#284f36;color:#f4e5b6;border-color:#8c9b64}
-.tag.good{background:#24553a;color:#d7edb8;border-color:#729065}
-.tag.warn,.notice,.review-note,.recruitment-warning{background:#4a401e;color:#ffe5a0;border-color:#b9953e}
-.tag.bad,.formerror,#toast.error{background:#54282b;color:#ffd2c9;border-color:#a75c5c}
-#toast{background:#204c36;color:#f4e5b6;border-color:#b9953e}
+input:not([type=checkbox]):not([type=radio]),textarea,select,#police-report-form input,#police-report-form textarea,#police-report-form select,.record-sheet input,.record-sheet textarea,.record-sheet select,.recruitment-fields textarea{background:#f8fafc!important;color:#14243b!important;border-color:#b8c9dc!important}
+input::placeholder,textarea::placeholder{color:#53677e;opacity:1}
+input:focus,textarea:focus,select:focus{outline-color:#315c8b;border-color:#315c8b!important;box-shadow:0 0 0 3px #315c8b30}
+button:not(.primary):not(.danger):not(.navbtn),.quick-grid button{background:#edf3fa;color:#14243b;border-color:#b8c9dc}
+button:not(.primary):not(.danger):hover{background:#e0eaf6;color:#102b4d}
+a{color:#102b4d}
+th,.record-sheet .police-section h3,#police-report-form .police-section h3,.manual-loa-form h3,.division-application h3{background:#edf3fa!important;color:#102b4d!important;border-color:#9db4ce}
+td,tr,fieldset,.record-sheet .police-value,.record-sheet .formgrid>div{border-color:#d5dfeb}
+.tag{background:#e9eff8;color:#14243b;border-color:#b8c9dc}
+.tag.good{background:#e4f3e8;color:#235536;border-color:#b8c9dc}
+.tag.warn,.notice,.review-note,.recruitment-warning{background:#fff4dc;color:#70501a;border-color:#9db4ce}
+.tag.bad,.formerror,#toast.error{background:#fff1f2;color:#962638;border-color:#e6bdc3}
+#toast{background:#edf3fa;color:#14243b;border-color:#9db4ce}
 .mdpd-form-masthead img{background:transparent}
-.manual-loa-header .manual-loa-close{background:#245039;color:#f4e5b6}
-.recruitment-stepper span,.quiz-option,.recruitment-study details{background:#204c36;color:#f4e5b6;border-color:#56764e}
-.recruitment-stepper span[aria-current=step]{background:#d4af52;color:#103b2b}
+.manual-loa-header .manual-loa-close{background:#edf3fa;color:#14243b}
+.recruitment-stepper span,.quiz-option,.recruitment-study details{background:#edf3fa;color:#14243b;border-color:#d5dfeb}
+.recruitment-stepper span[aria-current=step]{background:#315c8b;color:#fff}
