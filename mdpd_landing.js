@@ -50,7 +50,7 @@ function mdpdModernLanding(){
  for(const control of header.querySelectorAll('button,a,[role="button"]')){
   if(/^(?:log\s*in|login|sign\s*in|sign\s*in\s*to\s*portal|personnel\s*login)$/i.test((control.textContent||'').trim())||/^(?:login|public-login|show-login|sign-in|signin)$/.test(control.dataset.action||''))control.remove();
  }
- const tools=document.createElement('div');tools.className='landing-header-tools';tools.innerHTML=mdpdLandingSearchMarkup()+'<a class="landing-header-cta" href="/?view=login">PERSONNEL LOGIN</a>';header.append(tools);
+ const tools=document.createElement('div');tools.className='landing-header-tools';tools.innerHTML=mdpdLandingSearchMarkup();header.append(tools);
  const nav=document.createElement('div');nav.className='landing-nav-wrap';nav.innerHTML=mdpdLandingNav();header.append(nav);const strip=document.createElement('div');strip.className='landing-community-strip';strip.innerHTML='<div><span>ATLANTIC COAST ROLEPLAY</span><span class="landing-roleplay-label">Fictional law enforcement community</span><a href="/api/mdpd-contact">✉ Website support</a></div><a href="/?view=login">Personnel portal ↗</a>';header.before(strip);mdpdBindLandingSearch(header);
  for(const disclosure of nav.querySelectorAll('details')){disclosure.addEventListener('toggle',()=>{if(disclosure.open)for(const other of nav.querySelectorAll('details[open]'))if(other!==disclosure)other.open=false;});disclosure.addEventListener('click',e=>{if(e.target.closest('a'))disclosure.open=false;});}
 
