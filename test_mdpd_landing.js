@@ -11,3 +11,15 @@ assert.equal((source.match(/class="mdpd-home-banner"/g)||[]).length,1);assert(so
 assert(source.includes('!hero.contains(el))el.remove()'));assert(!source.includes('hero.before(communityBanner)'));assert(fs.readFileSync('mdpd_landing.css','utf8').includes('.public-banner[hidden]'));console.log('Legacy community banner removed; MDPD hero retained.');
 
 const contact=vm.runInContext('mdpdContactSection()',c);assert(nav.includes('#contact-mdpd'));assert(source.includes('<b>✉</b>Contact Us'));assert(contact.includes('id="contact-mdpd"'));assert(contact.includes('/api/mdpd-contact'));console.log('Contact Us top navigation, quick link and private ticket destination checks passed.');
+
+const navy=fs.readFileSync('mdpd_navy_theme.css','utf8'),landingCss=fs.readFileSync('mdpd_landing.css','utf8');
+assert(source.includes('landing-site-search')&&source.includes('landing-header-tools')&&source.includes('landing-hero-copy'));
+assert(source.includes('Serving and Protecting Our Community')&&source.includes('FICTIONAL ROLEPLAY DEPARTMENT'));
+assert(nav.includes('<details>')&&nav.includes('#mdpd-divisions'));
+assert.equal(vm.runInContext("mdpdLandingSearchResults('support')[0].href",c),'/api/mdpd-contact');
+assert.equal(vm.runInContext("mdpdLandingSearchResults('swat')[0].href",c),'#mdpd-divisions');
+assert.equal(vm.runInContext("mdpdLandingSearchResults('nonexistent').length",c),0);
+assert(vm.runInContext("mdpdPublicDivisions().includes('Field Training Division')",c));
+assert(landingCss.includes('#d8293a')&&landingCss.includes('object-fit:cover!important'));
+assert(navy.includes('.mdpd-menu-ready .sidebar')&&navy.includes('#d8293a'));
+console.log('Navy/red public masthead, real search destinations, public divisions, hero overlay and authenticated theme checks passed.');
