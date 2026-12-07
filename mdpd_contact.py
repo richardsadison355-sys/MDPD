@@ -233,17 +233,25 @@ def action(c,u,d,action,levels,require,audit,now):
         ids=list(dict.fromkeys(map(int,raw.split(','))))
         release_ineligible(c)
         placeholders=','.join('?' for _ in ids)
-        found=c.execute('SELECT id FROM contact_tickets WHERE id IN ('+placeholders+')',ids).fetchall()
-        require(len(found)==len(ids),'Some selected tickets are no longer available. Refresh and try again.',409)
-        for rid in ids:delete_ticket(c,rid)
-        audit(c,u,'Support tickets cleaned','Deleted '+','.join('MDPD-TKT-'+str(rid) for rid in ids))
-        return {'deleted_count':len(ids)}
+        found=[r[0] for r in c.execute('SELECT id FROM contact_tickets WHERE id IN ('+placeholders+')',ids)]
+        for rid in found:delete_ticket(c,rid)
+        if found:audit(c,u,'Support tickets cleaned','Deleted '+','.join('MDPD-TKT-'+str(rid) for rid in found))
+        return {'deleted_count':len(found),'already_removed':len(ids)-len(found),'deleted_ids':found,'support_desk':state(c,u,levels)}
     try:rid=int(d.get('id',''))
     except (ValueError,TypeError):rid=0
     require(rid>0,'Invalid ticket.',400)
     # Begin a write transaction before reading ownership; prevent simultaneous claims.
     release_ineligible(c)
     row=c.execute("SELECT * FROM contact_tickets WHERE id=? AND status<>'Closed'",(rid,)).fetchone()
+    if action in ('support-close','support-delete'):
+        require(d.get('confirm')=='yes','Confirm permanent ticket deletion.',400)
+        if action=='support-delete':require(manager_allowed(u,levels),'Police Commander+ and Support tag required.',403)
+        if row is None:
+            return {'deleted_count':0,'already_removed':1,'deleted_ids':[],'support_desk':state(c,u,levels)}
+        require(manager_allowed(u,levels) or row['staff_account']==u['id'],'Claim this ticket before deleting it.',403)
+        delete_ticket(c,rid)
+        audit(c,u,'Support ticket closed and deleted','MDPD-TKT-'+str(rid))
+        return {'deleted_count':1,'already_removed':0,'deleted_ids':[rid],'support_desk':state(c,u,levels)}
     require(row is not None,'Ticket is no longer available.',404)
     if action=='support-claim':
         require(row['staff_account'] is None or row['staff_account']==u['id'],'Another staff member already claimed this ticket.',409)
@@ -256,10 +264,6 @@ def action(c,u,d,action,levels,require,audit,now):
         c.execute("INSERT INTO contact_replies(message_id,ticket_id,author,message,created,origin) VALUES(?,?,?,?,?,'staff')",
           ('staff-'+secrets.token_hex(16),rid,staff_name(u)+' · Support Staff',message.strip(),int(time.time())))
         audit(c,u,'Support ticket reply','MDPD-TKT-'+str(rid));return
-    if action=='support-close':
-        require(d.get('confirm')=='yes','Confirm permanent ticket deletion.',400)
-        delete_ticket(c,rid)
-        audit(c,u,'Support ticket closed and deleted','MDPD-TKT-'+str(rid));return
     require(False,'Unknown support action.',400)
 
 def delete_ticket(c,rid):

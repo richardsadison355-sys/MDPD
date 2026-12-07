@@ -102,8 +102,20 @@ ids=[r['id'] for r in queue if r['id']!=rid2][:2]
 raw=','.join(map(str,ids))
 denied(lambda:act(other,'support-clean',ids=raw,confirm='DELETE'))
 denied(lambda:act(commander,'support-clean',ids=raw,confirm='no'))
-denied(lambda:act(commander,'support-clean',ids=raw+',999999',confirm='DELETE'))
 assert all(c.execute('SELECT 1 FROM contact_tickets WHERE id=?',(i,)).fetchone() for i in ids)
-assert act(commander,'support-clean',ids=raw,confirm='DELETE')['deleted_count']==2
+receipt=act(commander,'support-clean',ids=raw+',999999',confirm='DELETE')
+assert receipt['deleted_count']==2 and receipt['already_removed']==1 and set(receipt['deleted_ids'])==set(ids)
+assert all(r['id'] not in ids for r in receipt['support_desk']['tickets'])
+assert act(commander,'support-clean',ids=raw,confirm='DELETE')['deleted_count']==0
 assert m.lookup(c,'',key2) and all(not c.execute('SELECT 1 FROM contact_tickets WHERE id=?',(i,)).fetchone() for i in ids)
-print('Selected ticket cleanup: Commander+ and Support tag, confirmation, atomic validation, and unrelated ticket isolation passed.')
+print('Selected ticket cleanup: Commander+ and Support tag, confirmation, stale selection recovery, and unrelated ticket isolation passed.')
+
+# Direct commander deletion of an unclaimed ticket, without granting ordinary agents extra access.
+with db() as tc:direct,keydirect=m.create(tc,{**data,'subject':'Direct delete'})
+denied(lambda:act(other,'support-delete',id=direct,confirm='yes'))
+denied(lambda:act(other,'support-close',id=direct,confirm='yes'))
+denied(lambda:act(commander,'support-delete',id=direct,confirm='no'))
+receipt=act(commander,'support-delete',id=direct,confirm='yes')
+assert receipt['deleted_count']==1 and not m.lookup(c,'',keydirect) and m.lookup(c,'',key2)
+assert act(commander,'support-delete',id=direct,confirm='yes')['already_removed']==1
+print('Direct delete, idempotent cleanup, fresh post-delete state and permission checks passed.')
