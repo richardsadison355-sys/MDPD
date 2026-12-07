@@ -49,7 +49,7 @@ def create(c,d,epoch=None):
     while True:
         key=str(secrets.randbelow(10**24)).zfill(24)
         if not c.execute('SELECT 1 FROM contact_tickets WHERE key_hash=?',(digest(key),)).fetchone():break
-    rid=c.execute('INSERT INTO contact_tickets(key_hash,name,category,subject,message,created,status) VALUES(?,?,?,?,?,?,'Open')',(digest(key),name,category,subject,message,epoch)).lastrowid
+    rid=c.execute('INSERT INTO contact_tickets(key_hash,name,category,subject,message,created,status) VALUES(?,?,?,?,?,?,?)',(digest(key),name,category,subject,message,epoch,'Open')).lastrowid
     return rid,key
 def lookup(c,ref,key):
     if not isinstance(key,str):return None
