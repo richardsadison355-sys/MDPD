@@ -161,3 +161,15 @@ assert m.lookup(c,'',key2) and m.lookup(c,'',keyanother)
 assert c.execute('SELECT count(*) FROM contact_staff_dm WHERE ticket_id=?',(rid2,)).fetchone()[0]==1
 assert not c.execute('PRAGMA foreign_key_check').fetchall()
 print('Legacy Discord DM and channel foreign-key cleanup, selected-ticket isolation, rollback and support-specific error tests passed.')
+
+# Every visitor support page uses a dedicated navy/white stylesheet, independent of recruitment.
+import re as _re
+for markup in (m.shell(m.form()+m.inbox()),h.wfile.getvalue().decode(),v.wfile.getvalue().decode()):
+    assert '<h1>Website Support</h1>' in markup
+    style=_re.search(r'<style>(.*?)</style>',markup,_re.S).group(1)
+    assert 'background:linear-gradient(115deg,#071729,#173c65)' in style
+    assert '.panel{background:#fff' in style and '.contact-steps [aria-current=step]{background:#173e6c;color:#fff' in style
+    assert '.ticket-key' in style and '.ticket-reply' in style and '.error' in style
+    assert not any(color in style for color in ('#103b2b','#d4af52','#0d3023','#729065','#e6c66d'))
+assert 'name="key"' in m.inbox() and m.form().count('data-contact-step')==4
+print('Dedicated navy-white support request, key receipt, private inbox and conversation theme checks passed.')

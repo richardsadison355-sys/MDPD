@@ -4,7 +4,7 @@ from datetime import datetime,timezone
 from html import escape
 from urllib.parse import parse_qs
 import audit_purge
-from mdpd_recruitment import CSS,respond
+from mdpd_recruitment import respond
 PATH='/api/mdpd-contact'
 PORTAL_ORIGIN='https://mdpd-production.up.railway.app'
 CATEGORIES=('General inquiry','Recruitment','Personnel support','Website support','Command inquiry')
@@ -64,8 +64,55 @@ def lookup(c,ref,key):
         row=c.execute('SELECT * FROM contact_tickets WHERE key_hash=?',(digest(key),)).fetchone()
     if not row or not hmac.compare_digest(row['key_hash'],digest(key)):return None
     return dict(row)
+SUPPORT_CSS="""/* Dedicated Website Support theme */
+*{box-sizing:border-box}
+:root{color-scheme:light;--navy:#102b4d;--blue:#173e6c;--text:#14243b;--muted:#43566e;--border:#d5dfeb;--pale:#edf3fa}
+body{margin:0;background:#f3f6fa;color:var(--text);font:16px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{background:linear-gradient(115deg,#071729,#173c65);color:#fff;border-bottom:3px solid #477fb6;padding:30px max(20px,calc((100vw - 960px)/2));display:flow-root}
+header img{float:left;width:78px;height:88px;object-fit:contain;margin:0 20px 8px 0}
+header small{display:block;color:#d1e1f5;letter-spacing:.10em;font-size:11px;font-weight:750}
+header h1{font-size:clamp(29px,4.2vw,44px);font-weight:850;letter-spacing:-.035em;line-height:1.15;margin:8px 0}
+header p{margin:0;color:#e3edf9;font-size:14px}
+main{max-width:960px;margin:26px auto;padding:0 20px 40px}
+a{color:#173e6c;font-weight:700;text-underline-offset:3px}a:hover{color:#285b91}
+.panel{background:#fff;border:1px solid var(--border);border-radius:14px;padding:clamp(20px,4vw,32px);margin:18px 0;box-shadow:0 5px 20px #102b4d0a}
+.panel>small{font-size:11px;letter-spacing:.09em;font-weight:800;color:#315c8b}
+h2,h3{color:#102b4d;letter-spacing:-.02em;font-weight:800;line-height:1.25}
+h2{margin:0 0 10px;font-size:clamp(22px,3vw,28px)}h3{font-size:18px;margin:0 0 8px}
+p{margin:8px 0 15px}.muted{color:var(--muted);font-size:14px}
+label{display:block;font-weight:750;color:#173451;margin:18px 0 6px}
+input,textarea,select{font:inherit;width:100%;border:1px solid #b8c9dc;border-radius:8px;padding:12px;background:#f8fafc;color:#14243b}
+input::placeholder,textarea::placeholder{color:#5d7087}
+textarea{min-height:125px;resize:vertical}
+input:focus,textarea:focus,select:focus{background:#fff;border-color:#315c8b;outline:2px solid #a4c2e3;outline-offset:1px}
+button:focus-visible,a:focus-visible{outline:2px solid #356ca3;outline-offset:3px}
+.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:22px}
+button,.button{display:inline-flex;align-items:center;justify-content:center;font:inherit;font-weight:750;border:1px solid #173e6c;background:#173e6c;color:#fff;padding:11px 20px;border-radius:8px;cursor:pointer;text-decoration:none;min-height:44px}
+button:hover,.button:hover{background:#285b91;color:#fff}
+button.secondary,a.button[href="#ticket-box"],a.button[href="/api/mdpd-contact"]{background:#fff;color:#173e6c;border-color:#b8c9dc}
+button.secondary:hover,a.button[href="#ticket-box"]:hover,a.button[href="/api/mdpd-contact"]:hover{background:var(--pale)}
+button:disabled{opacity:.55;cursor:not-allowed}
+.check{display:flex;align-items:flex-start;gap:10px}.check input{width:20px;margin-top:5px;flex:none;accent-color:#173e6c}
+.error{padding:14px;border-left:4px solid #a52b3b;border-radius:6px;background:#fff1f2;color:#8e2030}
+[hidden]{display:none!important}.trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.ticket-receipt{background:#edf3fa;border:1px solid #c9d9eb;border-left:4px solid #315c8b;border-radius:10px;padding:20px;margin:22px 0}
+.ticket-key{overflow-wrap:anywhere;user-select:all;padding:14px;background:#fff;color:#102b4d;border:1px solid #a9bfd8;border-radius:8px;font:600 16px monospace}
+.ticket-message{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}
+.ticket-reply{background:#f8fafc;border:1px solid #dce5ef;border-radius:10px;padding:16px;margin:12px 0}
+.ticket-reply strong{color:#173e6c}.ticket-reply .muted{font-size:12px;margin:4px 0 8px}
+.contact-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.contact-steps span{padding:10px;border:1px solid #d5dfeb;border-radius:8px;font-size:12px;color:#43566e;background:#f5f8fc;font-weight:650}
+.contact-steps [aria-current=step]{background:#173e6c;color:#fff;border-color:#173e6c;font-weight:750}
+.contact-progress{display:none}.contact-wizard.enhanced .contact-progress{display:block}
+.contact-progress progress{width:100%;accent-color:#173e6c}
+.contact-controls{display:none}.contact-wizard.enhanced .contact-controls{display:flex}.contact-wizard.enhanced .contact-fallback{display:none}
+.contact-review dd{margin:0 0 16px;white-space:pre-wrap;overflow-wrap:anywhere}.contact-review dt{font-weight:750;color:#173e6c}
+.contact-step{min-width:0}.contact-step h2{margin-bottom:10px}
+footer{font-size:12px;color:#43566e;text-align:center;margin-top:30px}
+@media(max-width:600px){header{padding:22px 16px}header img{width:58px;height:68px;margin-right:12px}header small{font-size:9px}main{padding:0 14px 24px;margin:18px auto}.contact-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.actions{gap:8px}button,.button{padding:10px 14px}.ticket-key{font-size:13px}.ticket-receipt{padding:14px}}
+"""
 def shell(body):
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Contact Us | MDPD</title><script defer src="/api/mdpd-contact.js"></script><style>'+CSS+' .ticket-key{overflow-wrap:anywhere;user-select:all;padding:14px;background:#0d3023;border:1px solid #729065;border-radius:8px;font:16px monospace}.ticket-message{white-space:pre-wrap;overflow-wrap:anywhere}.ticket-reply{border-top:1px solid #56764e;padding:18px 0}select{width:100%;padding:12px;font:inherit;background:#0d3023;color:#f4e5b6;border:1px solid #729065;border-radius:9px}.contact-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.contact-steps span{padding:10px;border:1px solid #729065;border-radius:8px;font-size:12px;color:#c8d5b2}.contact-steps [aria-current=step]{background:#d4af52;color:#103b2b;font-weight:750}.contact-progress{display:none}.contact-wizard.enhanced .contact-progress{display:block}.contact-progress progress{width:100%;accent-color:#d4af52}.contact-controls{display:none}.contact-wizard.enhanced .contact-controls{display:flex}.contact-wizard.enhanced .contact-fallback{display:none}.contact-review dd{margin:0 0 16px;white-space:pre-wrap;overflow-wrap:anywhere}.contact-review dt{font-weight:700;color:#e6c66d}.contact-step{min-width:0}.contact-step h2{margin-bottom:10px}@media(max-width:600px){.contact-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}</style></head><body><header><img src="/mdpd-official-logo.png" alt="MDPD logo"><small>ATLANTIC COAST ROLEPLAY · OFFICE OF COMMAND STAFF</small><h1>Contact Us</h1><p>Submit a request or check your private support messages</p></header><main><a href="/">← Homepage</a>'+body+'<footer>Fictional roleplay community only. Not a real police or emergency service.</footer></main></body></html>'
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Contact Us | MDPD</title><script defer src="/api/mdpd-contact.js"></script><style>'+SUPPORT_CSS+'</style></head><body><header><img src="/mdpd-official-logo.png" alt="MDPD logo"><small>ATLANTIC COAST ROLEPLAY · OFFICE OF COMMAND STAFF</small><h1>Website Support</h1><p>Submit a support request or check your private Contact Staff messages</p></header><main><a href="/">← Homepage</a>'+body+'<footer>Fictional roleplay community only. Not a real police or emergency service.</footer></main></body></html>'
 def inbox():
     return '<section class="panel" id="ticket-box"><small>CONTACT STAFF · PRIVATE INBOX</small><h2>Contact Staff</h2><p>Enter the private support key you received when you submitted your request. No account or ticket reference is required.</p><form method="post" action="'+PATH+'"><input type="hidden" name="action" value="view"><label for="support-key">Support key number</label><input id="support-key" name="key" required maxlength="64" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Enter your private support key"><p class="muted">Keep this key private. Older access keys still work.</p><div class="actions"><button type="submit">Open private conversation</button></div></form></section>'
 def issue_form_token(c,epoch=None):
