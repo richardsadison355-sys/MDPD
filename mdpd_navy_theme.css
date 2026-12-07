@@ -171,3 +171,16 @@ dialog::backdrop{background:#0b1c3280!important}
 .shell .phone-tabs button[aria-current=page]{background:#285581!important;color:#fff!important;border-color:#496d94!important}
 .shell :is(.sidebar,.topbar,.mdpd-compact-rail,.phone-tabs) :is(button,a,input):focus-visible{outline:2px solid #a5ccf8!important;outline-offset:2px}
 @media(max-width:850px){.mdpd-menu-ready .sidebar.open{background:#102b4d!important}.shell .topbar{background:#102b4d!important}}
+
+/* Consistent blue and white operational forms, including dynamically opened forms. */
+.shell .main form,.shell .main fieldset,dialog form,.modal form,.modalbody form{background:#fff!important;color:#14243b!important;border-color:#d5dfeb!important;color-scheme:light}
+:is(.shell .main,dialog,.modal,.modalbody) form :is(label,legend,h2,h3,h4){color:#102b4d!important;font-weight:750}
+:is(.shell .main,dialog,.modal,.modalbody) form :is(input:not([type=checkbox]):not([type=radio]),textarea,select){background:#fff!important;color:#14243b!important;border-color:#b8c9dc!important}
+:is(.shell .main,dialog,.modal,.modalbody) form :is(input,textarea,select,progress){accent-color:#173e6c}
+:is(.shell .main,dialog,.modal,.modalbody) form :is(input,textarea,select):focus{outline-color:#315c8b!important;border-color:#315c8b!important}
+:is(.shell .main,dialog,.modal,.modalbody) form :is(.mdpd-form-masthead,.manual-loa-header){background:#102b4d!important;color:#fff!important;border-color:#477fb6!important}
+:is(.shell .main,dialog,.modal,.modalbody) form .mdpd-form-masthead :is(strong,small,span){color:#fff!important}
+:is(.shell .main,dialog,.modal,.modalbody) form :is(.police-section,.division-question,.question,.record-sheet,.ride-wizard-form){background:#f7faff!important;color:#14243b!important;border-color:#d5dfeb!important}
+:is(.shell .main,dialog,.modal,.modalbody) form :is(button.primary,button[type=submit]:not(.danger):not(.secondary)){background:#173e6c!important;color:#fff!important;border-color:#173e6c!important}
+:is(.shell .main,dialog,.modal,.modalbody) form button.secondary{background:#fff!important;color:#173e6c!important;border-color:#b8c9dc!important}
+:is(.shell .main,dialog,.modal,.modalbody) form button.danger{background:#fff1f2!important;color:#962638!important;border-color:#e6bdc3!important}
