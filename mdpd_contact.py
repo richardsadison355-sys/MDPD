@@ -225,6 +225,19 @@ def action(c,u,d,action,levels,require,audit,now):
         audit(c,u,'Support access '+('granted' if d['enabled']=='yes' else 'revoked'),target['username'])
         return
     require(support_allowed(c,u),'Website Support tag required.',403)
+    if action=='support-clean':
+        require(manager_allowed(u,levels),'Police Commander+ and Support tag required.',403)
+        require(d.get('confirm')=='DELETE','Confirm permanent deletion of the selected tickets.',400)
+        raw=d.get('ids','')
+        require(isinstance(raw,str) and re.fullmatch(r'[1-9][0-9]{0,11}(?:,[1-9][0-9]{0,11}){0,99}',raw) is not None,'Select 1–100 ticket numbers.',400)
+        ids=list(dict.fromkeys(map(int,raw.split(','))))
+        release_ineligible(c)
+        placeholders=','.join('?' for _ in ids)
+        found=c.execute('SELECT id FROM contact_tickets WHERE id IN ('+placeholders+')',ids).fetchall()
+        require(len(found)==len(ids),'Some selected tickets are no longer available. Refresh and try again.',409)
+        for rid in ids:delete_ticket(c,rid)
+        audit(c,u,'Support tickets cleaned','Deleted '+','.join('MDPD-TKT-'+str(rid) for rid in ids))
+        return {'deleted_count':len(ids)}
     try:rid=int(d.get('id',''))
     except (ValueError,TypeError):rid=0
     require(rid>0,'Invalid ticket.',400)
@@ -245,10 +258,12 @@ def action(c,u,d,action,levels,require,audit,now):
         audit(c,u,'Support ticket reply','MDPD-TKT-'+str(rid));return
     if action=='support-close':
         require(d.get('confirm')=='yes','Confirm permanent ticket deletion.',400)
-        c.execute('DELETE FROM contact_replies WHERE ticket_id=?',(rid,))
-        # Older deployments may have created a Discord notice ledger. Remove only this ticket's entry.
-        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='contact_channel_notices'").fetchone():
-            c.execute('DELETE FROM contact_channel_notices WHERE ticket_id=?',(rid,))
-        c.execute('DELETE FROM contact_tickets WHERE id=?',(rid,))
+        delete_ticket(c,rid)
         audit(c,u,'Support ticket closed and deleted','MDPD-TKT-'+str(rid));return
     require(False,'Unknown support action.',400)
+
+def delete_ticket(c,rid):
+    c.execute('DELETE FROM contact_replies WHERE ticket_id=?',(rid,))
+    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='contact_channel_notices'").fetchone():
+        c.execute('DELETE FROM contact_channel_notices WHERE ticket_id=?',(rid,))
+    c.execute('DELETE FROM contact_tickets WHERE id=?',(rid,))

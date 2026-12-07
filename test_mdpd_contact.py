@@ -95,3 +95,15 @@ assert set(m.CATEGORIES).issubset({r['category'] for r in queue})
 assert len(queue)==len(m.CATEGORIES)+1 and rid not in {r['id'] for r in queue}
 assert 'tickets' not in m.state(c,captain,levels)
 print('Help Needed queue contains every open contact category and excludes closed tickets and unauthorized users.')
+
+# Explicit, selected-only bulk cleanup. No global table deletion.
+act(commander,'support-access',id=1,enabled='yes')
+ids=[r['id'] for r in queue if r['id']!=rid2][:2]
+raw=','.join(map(str,ids))
+denied(lambda:act(other,'support-clean',ids=raw,confirm='DELETE'))
+denied(lambda:act(commander,'support-clean',ids=raw,confirm='no'))
+denied(lambda:act(commander,'support-clean',ids=raw+',999999',confirm='DELETE'))
+assert all(c.execute('SELECT 1 FROM contact_tickets WHERE id=?',(i,)).fetchone() for i in ids)
+assert act(commander,'support-clean',ids=raw,confirm='DELETE')['deleted_count']==2
+assert m.lookup(c,'',key2) and all(not c.execute('SELECT 1 FROM contact_tickets WHERE id=?',(i,)).fetchone() for i in ids)
+print('Selected ticket cleanup: Commander+ and Support tag, confirmation, atomic validation, and unrelated ticket isolation passed.')
