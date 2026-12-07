@@ -228,3 +228,25 @@ dialog::backdrop{background:#0b1c3280!important}
 .landing-login-route .landing-login-content .landing-auth-modal .discord-remember-device,.discord-login .discord-remember-device{display:flex!important;align-items:center;gap:10px;margin:12px 0 4px!important;padding:11px 12px;background:#edf3fa!important;border:1px solid #d5dfeb!important;border-radius:8px;color:#111!important;cursor:pointer;text-align:left;font-size:13px;font-weight:750}
 .discord-login .discord-remember-checkbox{width:18px!important;height:18px!important;min-height:0!important;margin:0!important;flex:0 0 18px;accent-color:#173e6c}
 .landing-login-route .landing-login-content .landing-auth-modal p.discord-remember-hint,.discord-login p.discord-remember-hint{font-size:12px;color:#43566e!important;margin:4px 0 12px!important;line-height:1.5}
+
+/* Five-step FTO evaluation; closed dialog and navy-white portal styling. */
+.fto-evaluation-dialog:not([open]){display:none!important}
+.fto-evaluation-dialog[open]{width:min(920px,calc(100vw - 24px));max-width:920px;max-height:92dvh;padding:0!important;border-radius:14px;overflow:auto;background:#fff!important;color:#111!important}
+.fto-entry-card{display:flex;align-items:center;gap:20px;flex-wrap:wrap;border-top:3px solid #102b4d!important;padding:24px!important}
+.fto-entry-card>img{width:76px;height:76px;object-fit:contain}.fto-entry-card>div{flex:1;min-width:200px}.fto-entry-card small{font-weight:750;letter-spacing:.08em}.fto-entry-card h3{margin:6px 0}.fto-entry-card p{margin:6px 0}
+.fto-evaluation-dialog .fto-wizard-header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:22px;background:#102b4d!important;border-bottom:3px solid #477fb6;color:#fff!important}
+.fto-wizard-header img{width:70px;height:78px;object-fit:contain;flex:none}.fto-wizard-header>div{flex:1;min-width:150px}
+.fto-evaluation-dialog .fto-wizard-header :is(h2,p,small){color:#fff!important;margin:4px 0}.fto-wizard-header small{font-weight:750;letter-spacing:.09em}
+.fto-evaluation-dialog .fto-wizard-header button{background:#fff!important;color:#111!important;border-color:#c6d7eb!important}
+.fto-evaluation-dialog .fto-wizard-form{padding:24px!important;margin:0;background:#fff!important;color:#111!important}
+.fto-stage[hidden],.fto-wizard-form [hidden]{display:none!important}
+.fto-progress{margin-bottom:22px;border-bottom:1px solid #d5dfeb;padding-bottom:16px}
+.fto-progress-label{display:flex;justify-content:space-between;gap:12px;color:#111;font-size:13px}.fto-progress progress{width:100%;height:10px;accent-color:#173e6c;margin:10px 0}
+.fto-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));list-style:none;gap:7px;padding:0;margin:0}
+.fto-steps li{padding:9px 7px;background:#f3f6fa;color:#111;font-size:11px;border:1px solid #d5dfeb;border-radius:7px;overflow-wrap:anywhere}
+.fto-steps li strong{display:block}.fto-steps li.complete{background:#e3edf9;border-color:#b8c9dc}.fto-steps li[aria-current=step]{background:#102b4d;color:#fff;border-color:#102b4d;font-weight:750}
+.fto-stage-intro{margin:0 0 18px}.fto-stage-intro small{font-weight:800;letter-spacing:.08em}.fto-stage-intro h3{font-size:24px;margin:7px 0!important;color:#111!important}.fto-stage-intro p{color:#404040!important;margin:6px 0}
+.fto-score-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.fto-score-item{background:#f7faff;border:1px solid #d5dfeb;border-radius:9px;padding:14px;min-width:0}.fto-score-item p{margin:0 0 9px;font-size:13px}.fto-score-summary,.fto-review-note{background:#edf3fa;color:#111!important;border:1px solid #d5dfeb;border-left:4px solid #315c8b;border-radius:8px;padding:14px;margin:16px 0}
+.fto-score-summary p{margin:5px 0 0}.fto-review dt{font-weight:750;border-top:1px solid #d5dfeb;padding:10px 0 3px;color:#111}.fto-review dd{margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere;color:#111}
+.fto-wizard-actions{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid #d5dfeb;padding-top:18px;margin-top:20px}.fto-step-error{background:#fff1f2;color:#962638!important;border:1px solid #e6bdc3;border-radius:8px;padding:12px;margin-top:12px}
+@media(max-width:650px){.fto-evaluation-dialog[open]{width:calc(100vw - 12px);max-height:95dvh}.fto-evaluation-dialog .fto-wizard-form,.fto-evaluation-dialog .fto-wizard-header{padding:15px!important}.fto-steps{gap:3px}.fto-steps li{padding:6px 3px;font-size:9px}.fto-score-list{grid-template-columns:1fr}.fto-wizard-actions button{flex:1}.fto-entry-card>button{width:100%}}

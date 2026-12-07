@@ -4,7 +4,7 @@ function mdpdBrandForms(){
  const scope=document.querySelector('#app')||document.body;
  if(!scope)return;
  for(const f of scope.querySelectorAll('form')){
-   if(f.matches('[role="search"],.landing-site-search')||f.closest('[role="search"],.landing-search-control')||f.classList.contains('ride-wizard-form')||f.classList.contains('nav-search')||f.closest('.nav-search')||f.querySelector(':scope > .mdpd-form-masthead'))continue;
+   if(f.matches('[role="search"],.landing-site-search')||f.closest('[role="search"],.landing-search-control')||f.classList.contains('fto-wizard-form')||f.classList.contains('ride-wizard-form')||f.classList.contains('nav-search')||f.closest('.nav-search')||f.querySelector(':scope > .mdpd-form-masthead'))continue;
    if(f.closest('.recruitment-form,.manual-loa-modal')&&f.closest('.card')?.querySelector('.recruitment-banner .brand'))continue;
    if(!f.querySelector('input:not([type=hidden]),textarea,select'))continue;
    const endpoint=(f.dataset.endpoint||'').replace(/[-_]/g,' ').trim();
