@@ -43,20 +43,6 @@ async function mdpdOpenHelp(){
  mdpdSupportFilter='all';mdpdSupportSearch='';page='Help Needed';render();
  await mdpdReloadSupport(account);
 }
-// Retain Help Needed even if an older render allowlist normalizes unknown page names.
-const mdpdRenderBeforeHelp=typeof render==='function'?render:null;
-if(mdpdRenderBeforeHelp){
- render=function(...args){
-  const wanted=typeof page!=='undefined'&&page==='Help Needed'&&S?.user&&S.support_desk?.allowed;
-  const result=mdpdRenderBeforeHelp.apply(this,args);
-  if(wanted&&page!=='Help Needed'&&S?.user&&S.support_desk?.allowed){
-   page='Help Needed';const main=document.querySelector('main.main');if(main)main.innerHTML=mdpdSupportView();
-   for(const b of document.querySelectorAll('.navbtn[data-action="nav"]')){const active=b.dataset.id===page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
-   const crumb=document.querySelector('.nav-breadcrumb');if(crumb)crumb.textContent='Help Needed';
-  }
-  return result;
- };
-}
 if(typeof document!=='undefined'){
  document.addEventListener('click',async e=>{
   const nav=e.target.closest?.('.navbtn[data-id="Help Needed"],.navbtn[data-id="Support"]');
