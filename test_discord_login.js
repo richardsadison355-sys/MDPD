@@ -16,3 +16,5 @@ assert.match(vm.runInContext('discordLogin()',ctx),/expired/);
 ctx.S={};
 assert.match(vm.runInContext('discordLogin()',ctx),/Sign in with Discord/);
 console.log('Logged-out Discord login rendering regression tests passed.');
+
+assert.match(vm.runInContext('discordLogin()',ctx),/Remember this device for 30 days/);assert.match(vm.runInContext('discordLogin()',ctx),/class="discord-remember-checkbox" autocomplete="off"/);assert(!vm.runInContext('discordLogin()',ctx).includes(' checked'));assert.equal(vm.runInContext('discordRememberHref(true)',ctx),'/api/discord/start?remember=1');assert.equal(vm.runInContext('discordRememberHref(false)',ctx),'/api/discord/start');console.log('Remember device checkbox is opt-in and selects the correct OAuth route.');

@@ -20,9 +20,9 @@ rep(" page=id;render();"," if(id==='Help Needed'||id==='Support'){await mdpdOpen
 rep("if(!navs().flat().includes(page))page='Overview';","if(!navs().flat().includes(page)&&!(page==='Help Needed'&&S.support_desk?.allowed))page='Overview';")
 p.write_text(s+'\n'+Path('support_desk_ui.js').read_text()+'\n'+Path('division_access_management_ui.js').read_text())
 p=Path('static/style.css');p.write_text(p.read_text()+'\n'+Path('support_desk.css').read_text()+'\n'+Path('mdpd_navy_theme.css').read_text())
-p=Path('static/index.html');s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=navy-document-tools-101',s);p.write_text(s)
+p=Path('static/index.html');s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=discord-remember-device-102',s);p.write_text(s)
 
-p=Path('static/index.html');s=p.read_text();s=re.sub(r'/style\.css\?v=[^"\x27 ]+','/style.css?v=navy-document-tools-101',s);p.write_text(s)
+p=Path('static/index.html');s=p.read_text();s=re.sub(r'/style\.css\?v=[^"\x27 ]+','/style.css?v=discord-remember-device-102',s);p.write_text(s)
 
 # Keep installed browser/app chrome in the same palette as the portal.
 import json

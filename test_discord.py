@@ -144,3 +144,82 @@ p.execute('UPDATE users SET active=1 WHERE username=?',('discord-'+uid,))
 assert run({'user':{'id':uid,'username':'test-personnel'},'roles':[]})=='updated'
 assert one(p,'SELECT rank,level FROM users WHERE username=?',('discord-'+uid,))=={'rank':'Cadet','level':0}
 print('Unranked Discord session fallback, rank removal and minimum privilege tests passed.')
+
+# Test migration of the old production OAuth state table and full remembered sign-in.
+from unittest.mock import patch
+from http.cookies import SimpleCookie
+from urllib.parse import urlparse,parse_qs
+import time
+legacy=sqlite3.connect(':memory:')
+legacy.execute('CREATE TABLE users(id INTEGER PRIMARY KEY)')
+legacy.execute('CREATE TABLE discord_oauth_states(state TEXT PRIMARY KEY,expires INTEGER NOT NULL,local_user INTEGER,local_session TEXT)')
+legacy.execute("INSERT INTO discord_oauth_states VALUES('old',9999999999,NULL,NULL)")
+d.migrate(legacy);d.migrate(legacy)
+assert legacy.execute("SELECT remember,silent FROM discord_oauth_states WHERE state='old'").fetchone()==(0,0)
+p.execute('CREATE TABLE sessions(token TEXT PRIMARY KEY,user_id INTEGER,csrf TEXT,expires INTEGER)')
+p.execute('ALTER TABLE users ADD COLUMN onboarding_download INTEGER NOT NULL DEFAULT 0')
+p.commit()
+class Browser:
+    def __init__(self,path,cookies=''):
+        self.path=path;self.headers={'Cookie':cookies};self.response=[];self.status=None
+    def cookie(self,token):
+        return 'mdpd_session='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=43200'
+    def send_response(self,status):self.status=status
+    def send_header(self,key,value):self.response.append((key,value))
+    def end_headers(self):pass
+    def location(self):return next(v for k,v in self.response if k=='Location')
+    def flow(self):
+        q=parse_qs(urlparse(self.location()).query)
+        state=q['state'][0]
+        cookie=next(v.split(';',1)[0] for k,v in self.response if k=='Set-Cookie' and v.startswith(d.flow_name(state)+'='))
+        return state,cookie,q
+    def session(self):
+        jar=SimpleCookie();jar.load(next(v for k,v in self.response if k=='Set-Cookie' and v.startswith('mdpd_session=')))
+        return jar['mdpd_session']
+cfg={'CLIENT_ID':'123456789012345678','CLIENT_SECRET':'mock','GUILD_ID':'123456789012345684','BOT_TOKEN':'mock','ROLE_MAP':'{}'}
+def mock_request(path,**kwargs):
+    if path=='/oauth2/token':return {'access_token':'transient-mock-oauth-token'}
+    if path=='/users/@me':return {'id':uid,'username':'test-personnel'}
+    raise AssertionError(path)
+def callback(browser):
+    d.callback(browser,p,levels,one,lambda *a:None,lambda:'now',lambda x:'hash')
+with patch.object(d,'ready',return_value=True),patch.object(d,'config',return_value=cfg),patch.object(d,'request',side_effect=mock_request),patch.object(d,'verify_guild'),patch.object(d,'member',return_value={'user':{'id':uid},'roles':[r1]}):
+    first=Browser('/api/discord/start?remember=1');d.start(first,p,None,None,False,levels)
+    state,flow,q=first.flow()
+    assert q['prompt']==['none']
+    assert one(p,'SELECT remember,silent FROM discord_oauth_states WHERE state=?',(d.digest(state),))=={'remember':1,'silent':1}
+    consent=Browser('/api/discord/callback?state='+state+'&error=consent_required',flow);callback(consent)
+    new_state,new_flow,q=consent.flow()
+    assert new_state!=state and q['prompt']==['consent']
+    assert not one(p,'SELECT state FROM discord_oauth_states WHERE state=?',(d.digest(state),))
+    assert one(p,'SELECT remember,silent FROM discord_oauth_states WHERE state=?',(d.digest(new_state),))=={'remember':1,'silent':0}
+    # A cancelled interactive prompt must not start another authorization loop.
+    cancelled=Browser('/api/discord/callback?state='+new_state+'&error=access_denied',new_flow);callback(cancelled)
+    assert cancelled.location()=='/?discord_status=cancelled'
+    first=Browser('/api/discord/start?remember=1');d.start(first,p,None,None,False,levels)
+    state,flow,q=first.flow()
+    before=int(time.time());done=Browser('/api/discord/callback?state='+state+'&code=test-code',flow);callback(done)
+    assert done.location()=='/'
+    remembered=done.session();assert remembered['max-age']==str(d.REMEMBER_SESSION_SECONDS)
+    assert remembered['secure'] and remembered['httponly'] and remembered['samesite']=='Lax' and remembered['path']=='/'
+    row=one(p,'SELECT * FROM sessions WHERE token=?',(d.digest(remembered.value),))
+    assert before+d.REMEMBER_SESSION_SECONDS<=row['expires']<=int(time.time())+d.REMEMBER_SESSION_SECONDS
+    assert row['token']!=remembered.value
+    assert one(p,'SELECT discord_id FROM discord_sessions WHERE token=?',(row['token'],))['discord_id']==uid
+    current=one(p,'SELECT * FROM users WHERE id=?',(row['user_id'],))
+    assert d.verify_session(p,current,dict(row),levels,one)[0]['rank']=='Cadet'
+    with patch.object(d,'member',side_effect=d.DiscordError('Membership removed')):
+        assert d.verify_session(p,current,dict(row),levels,one)==(None,None)
+    assert d.verify_session(p,{**current,'deleted':1},dict(row),levels,one)==(None,None)
+    # Unchecked normal sign-in preserves the 12-hour lifetime.
+    standard=Browser('/api/discord/start');d.start(standard,p,None,None,False,levels)
+    state,flow,q=standard.flow();assert q['prompt']==['consent']
+    before=int(time.time());done=Browser('/api/discord/callback?state='+state+'&code=test-code',flow);callback(done)
+    assert done.location()=='/'
+    assert done.session()['max-age']=='43200'
+    assert before+d.STANDARD_SESSION_SECONDS<=one(p,'SELECT expires FROM sessions WHERE token=?',(d.digest(done.session().value),))['expires']<=int(time.time())+d.STANDARD_SESSION_SECONDS
+    # Account linking must not opt into an extended session.
+    link=Browser('/api/discord/link?remember=1');d.start(link,p,{**current,'must_change':0,'must_complete_profile':0},row,True,levels)
+    state,flow,q=link.flow();assert q['prompt']==['consent']
+    assert one(p,'SELECT remember,silent FROM discord_oauth_states WHERE state=?',(d.digest(state),))=={'remember':0,'silent':0}
+print('Remembered Discord session migration, opt-in cookie and expiry, silent consent fallback, cancellation, membership checks and normal 12-hour login tests passed.')

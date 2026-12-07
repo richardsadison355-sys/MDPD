@@ -10,6 +10,8 @@ API='https://discord.com/api/v10'
 INVITE='https://discord.gg/Qcabk5txbw'
 REDIRECT='https://mdpd-production.up.railway.app/api/discord/callback'
 CACHE={}; ROLE_CACHE={}; CACHE_LOCK=Lock()
+STANDARD_SESSION_SECONDS=12*60*60
+REMEMBER_SESSION_SECONDS=30*24*60*60
 class DiscordError(Exception):pass
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()
 def snow(v):return isinstance(v,str) and bool(re.fullmatch(r'[0-9]{15,22}',v))
@@ -147,7 +149,10 @@ def migrate(c):
     c.execute('CREATE TABLE IF NOT EXISTS discord_profile_meta(discord_id TEXT PRIMARY KEY,banner TEXT NOT NULL,premium_type INTEGER NOT NULL,verified_at INTEGER NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS profile_avatars(user_id INTEGER PRIMARY KEY REFERENCES users(id),image BLOB NOT NULL,version TEXT NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_links(user_id INTEGER PRIMARY KEY REFERENCES users(id),discord_id TEXT NOT NULL UNIQUE,linked_at TEXT NOT NULL)')
-    c.execute('CREATE TABLE IF NOT EXISTS discord_oauth_states(state TEXT PRIMARY KEY,expires INTEGER NOT NULL,local_user INTEGER,local_session TEXT)')
+    c.execute('CREATE TABLE IF NOT EXISTS discord_oauth_states(state TEXT PRIMARY KEY,expires INTEGER NOT NULL,local_user INTEGER,local_session TEXT,remember INTEGER NOT NULL DEFAULT 0,silent INTEGER NOT NULL DEFAULT 0)')
+    columns={r[1] for r in c.execute('PRAGMA table_info(discord_oauth_states)')}
+    for name in ('remember','silent'):
+        if name not in columns:c.execute('ALTER TABLE discord_oauth_states ADD COLUMN '+name+' INTEGER NOT NULL DEFAULT 0')
     c.execute('CREATE TABLE IF NOT EXISTS discord_sessions(token TEXT PRIMARY KEY,discord_id TEXT NOT NULL)')
     c.execute('CREATE TABLE IF NOT EXISTS discord_rank_bindings(guild_id TEXT NOT NULL,rank TEXT NOT NULL,role_id TEXT NOT NULL,updated_by TEXT NOT NULL,PRIMARY KEY(guild_id,rank),UNIQUE(guild_id,role_id))')
 def flow_name(state):
@@ -170,14 +175,36 @@ def redirect(h,url,cookies=()):
 def error(h,code,state=None):
     print('[MDPD] Discord sign-in result: '+code,flush=True)
     redirect(h,'/?discord_status='+code,[cookie(h,'',0,state)] if state else [])
+def session_cookie(h,token,remember=False):
+    # Preserve the existing portal cookie name and ordinary login behavior.
+    original=h.cookie(token)
+    if not remember:return original
+    jar=SimpleCookie();jar.load(original)
+    if len(jar)!=1:raise DiscordError('Invalid portal session cookie.')
+    morsel=next(iter(jar.values()))
+    if morsel.value!=token:raise DiscordError('Invalid portal session cookie.')
+    morsel['max-age']=str(REMEMBER_SESSION_SECONDS)
+    morsel['expires']=''
+    morsel['path']='/'
+    morsel['domain']=''
+    morsel['secure']=True
+    morsel['httponly']=True
+    morsel['samesite']='Lax'
+    return morsel.OutputString()
+def begin_flow(h,c,u=None,s=None,link=False,remember=False,silent=False,previous=None):
+    state=secrets.token_urlsafe(32);t=int(time.time())
+    remember=bool(remember and not link);silent=bool(silent and remember)
+    c.execute('DELETE FROM discord_oauth_states WHERE expires<?',(t,))
+    c.execute('INSERT INTO discord_oauth_states(state,expires,local_user,local_session,remember,silent) VALUES(?,?,?,?,?,?)',(digest(state),t+600,u['id'] if link else None,s['token'] if link else None,int(remember),int(silent)));c.commit()
+    q=urlencode({'client_id':config()['CLIENT_ID'],'response_type':'code','redirect_uri':REDIRECT,'scope':'identify guilds.join','state':state,'prompt':'none' if silent else 'consent'})
+    cookies=[cookie(h,state,600)]
+    if previous:cookies.append(cookie(h,'',0,previous))
+    redirect(h,'https://discord.com/oauth2/authorize?'+q,cookies)
 def start(h,c,u,s,link,levels):
     if not ready():return error(h,'setup')
     if link and (not u or u['must_change'] or u.get('must_complete_profile') or not s):return error(h,'local')
-    state=secrets.token_urlsafe(32);t=int(time.time())
-    c.execute('DELETE FROM discord_oauth_states WHERE expires<?',(t,))
-    c.execute('INSERT INTO discord_oauth_states VALUES(?,?,?,?)',(digest(state),t+600,u['id'] if link else None,s['token'] if link else None));c.commit()
-    q=urlencode({'client_id':config()['CLIENT_ID'],'response_type':'code','redirect_uri':REDIRECT,'scope':'identify guilds.join','state':state,'prompt':'consent'})
-    redirect(h,'https://discord.com/oauth2/authorize?'+q,[cookie(h,state,600)])
+    remember=not link and parse_qs(urlparse(h.path).query).get('remember')==['1']
+    return begin_flow(h,c,u,s,link,remember,silent=remember)
 def callback(h,c,levels,one,audit,now,hashpw):
     q=parse_qs(urlparse(h.path).query);state=q.get('state',[''])[0];code=q.get('code',[''])[0]
     if not flow_matches(h.headers,state):return error(h,'browser')
@@ -185,6 +212,11 @@ def callback(h,c,levels,one,audit,now,hashpw):
     row=one(c,'SELECT * FROM discord_oauth_states WHERE state=? AND expires>?',(digest(state),int(time.time())))
     c.execute('DELETE FROM discord_oauth_states WHERE state=?',(digest(state),));c.commit()
     if not row:return error(h,'expired',state)
+    remember=bool(row.get('remember') and row['local_user'] is None)
+    # Discord may require initial consent or a fresh Discord login. Retry once with
+    # interactive consent, a new state, and the same remembered-device preference.
+    if row.get('silent') and remember and q.get('error',[''])[0] in ('consent_required','interaction_required','login_required') and ready():
+        return begin_flow(h,c,remember=True,silent=False,previous=state)
     if q.get('error') or not code:return error(h,'cancelled',state)
     if len(code)>1024 or not ready():return error(h,'setup',state)
     stage='token'
@@ -235,11 +267,13 @@ def callback(h,c,levels,one,audit,now,hashpw):
         record_profile_meta(c,uid,me)
         token=secrets.token_urlsafe(32);csrf=secrets.token_urlsafe(24);t=int(time.time())
         c.execute('DELETE FROM sessions WHERE expires<?',(t,));c.execute('DELETE FROM discord_sessions WHERE token NOT IN (SELECT token FROM sessions)')
-        c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(digest(token),local['id'],csrf,t+43200))
+        lifetime=REMEMBER_SESSION_SECONDS if remember else STANDARD_SESSION_SECONDS
+        browser_cookie=session_cookie(h,token,remember)
+        c.execute('INSERT INTO sessions VALUES(?,?,?,?)',(digest(token),local['id'],csrf,t+lifetime))
         c.execute('INSERT INTO discord_sessions VALUES(?,?)',(digest(token),uid))
         c.execute('UPDATE users SET onboarding_download=0 WHERE id=?',(local['id'],));audit(c,current,'Discord login','Verified guild membership and mapped role');c.commit()
         print('[MDPD] Discord sign-in result: success',flush=True)
-        redirect(h,'/',[h.cookie(token),cookie(h,'',0,state)])
+        redirect(h,'/',[browser_cookie,cookie(h,'',0,state)])
     except (DiscordError,KeyError,TypeError,ValueError):
         c.rollback();return error(h,stage,state)
     except Exception:
@@ -312,6 +346,7 @@ def provision_worker(db,levels,one,audit,now,hashpw):
         time.sleep(120)
 def verify_session(c,u,s,levels,one):
     if not u or not s:return u,s
+    if not u.get('active',1) or u.get('deleted',0):return None,None
     d=one(c,'SELECT discord_id FROM discord_sessions WHERE token=?',(s['token'],))
     link=one(c,'SELECT discord_id FROM discord_links WHERE user_id=?',(u['id'],))
     if not link:return (None,None) if d or u['username'].startswith('discord-') else (u,s)
