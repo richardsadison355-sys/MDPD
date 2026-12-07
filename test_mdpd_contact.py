@@ -88,8 +88,8 @@ assert 'restricted Discord support channel' not in m.form()
 print('Website-only support access, Commander+ permission, private key, claim isolation, two-way messages, replay prevention, revocation and single-ticket deletion passed.')
 
 # Help Needed is the full open queue, including requests from every public category.
-with db() as tc:
-    for category in m.CATEGORIES:m.create(tc,{**data,'category':category,'subject':'Queue '+category})
+for category in m.CATEGORIES:
+    with db() as tc:m.create(tc,{**data,'category':category,'subject':'Queue '+category})
 queue=m.state(c,other,levels)['tickets']
 assert set(m.CATEGORIES).issubset({r['category'] for r in queue})
 assert len(queue)==len(m.CATEGORIES)+1 and rid not in {r['id'] for r in queue}
