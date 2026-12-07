@@ -30,7 +30,7 @@ async function prepareProfileAvatar(file){
  }finally{URL.revokeObjectURL(url)}
 }
 const managementNavigation=[
- ['Workspace',[['Overview','Dashboard'],['Messages','Inbox']]],
+ ['Workspace',[['Overview','Dashboard'],['Messages','Inbox'],['Support','Support']]],
  ['Personnel',[['Roster','Roster'],['Attendance','Attendance'],['Activity','Activity Records'],['Leave Requests','Leave Requests'],['LOA Requests','Leave Requests'],['Training Scores','Training Records']]],
  ['Command',[['Promotions','Promotion Requests'],['Promotion Requests','Promotion Requests']]],
  ['Personnel / Unit',[['Ride Along','Ride Along'],['LOA Personnel','LOA Personnel'],['Activity Log','Activity Log'],['Activity Log Review','Activity Log Review']]],
@@ -69,6 +69,13 @@ function modernNavigation(){
   const mobileRoster=document.createElement('button');mobileRoster.type='button';mobileRoster.dataset.action='nav';mobileRoster.dataset.id='Roster';mobileRoster.textContent='Roster';
   const home=phone.querySelector('[data-id="Overview"]');if(home)home.after(mobileRoster);else phone.prepend(mobileRoster);
  }
+ const supportButton=side.querySelector('.navbtn[data-id="Support"]');
+ if(S.support_desk?.allowed&&!supportButton){
+   const b=document.createElement('button');b.type='button';b.className='navbtn';b.dataset.action='nav';b.dataset.id='Support';b.textContent='Support';
+   const workspace=[...side.querySelectorAll('.management-section')].find(x=>x.querySelector('.management-section-label')?.dataset.category==='Workspace');
+   (workspace||side).append(b);
+ }else if(!S.support_desk?.allowed&&supportButton){supportButton.remove();}
+ if(S.support_desk?.allowed&&!bar.querySelector('.website-support-tag')){const badge=document.createElement('span');badge.className='website-support-tag';badge.textContent='SUPPORT';bar.append(badge)}
  const buttons=[...side.querySelectorAll('.navbtn[data-action="nav"][data-id]')];
  if(buttons.length&&!side.querySelector('.management-menu')){
   const originalGroups=new Map();

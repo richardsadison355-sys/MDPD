@@ -38,76 +38,51 @@ assert m.lookup(c,'',' '.join(newkey[i:i+6] for i in range(0,24,6)))
 print('Proxy-independent form token, numeric support key, key-only lookup and replay rejection tests passed.')
 
 
-a,b=list(m.SUPPORT_STAFF);levels={}
-rid=m.lookup(c,'',newkey)['id'];t=int(m.time.time())
-cid='623456789012345680';catid='723456789012345680';gid='123456789012345680';notice='223456789012345680';botid='323456789012345680';messages=[];calls=[];created=[]
-private={'id':m.SUPPORT_CHANNEL,'type':0,'guild_id':gid,'permission_overwrites':[{'id':gid,'type':0,'deny':'1024','allow':'0'}]}
-def bot(path,**kw):
-    calls.append((path,kw))
-    if path=='/channels/'+m.SUPPORT_CHANNEL:return private
-    if path=='/channels/'+cid:return next(ch for ch in created if ch['id']==cid)
-    if path=='/users/@me':return {'id':botid}
-    if path=='/guilds/'+gid+'/channels':
-        if kw.get('method')=='POST':
-            payload=kw['data'];ch={**payload,'id':catid if payload['type']==4 else cid,'guild_id':gid};created.append(ch);return ch
-        return created
-    if path.startswith('/guilds/'+gid+'/members/'):return {'user':{'id':path.rsplit('/',1)[1]}}
-    base='/channels/'+cid+'/messages'
-    if path==base+'?limit=100':return list(reversed(messages))
-    if path==base and kw.get('method')=='POST':return {'id':notice}
-    if path==base+'/'+notice and kw.get('method')=='PATCH':return {'id':notice}
-    raise AssertionError(path)
-def cmd(uid,mid,content):return {'id':mid,'author':{'id':uid},'content':content}
-with patch.object(m.discord_auth,'bot',side_effect=bot):
-    assert m.channel_context()==gid and m.authorized(a,gid) and not m.authorized('123456789012345678',gid)
-    with patch.dict(private,{'permission_overwrites':[]}):
-        try:m.channel_context();raise AssertionError('Public channel allowed')
-        except m.discord_auth.DiscordError:pass
-    m.send_one(db,levels,t);m.send_one(db,levels,t)
-    assert c.execute("SELECT count(*) FROM contact_channel_notices WHERE notice<>''").fetchone()[0]==1
-    assert len(created)==2 and created[0]['name']==m.WEBSITE_CATEGORY
-    assert created[1]['name']=='support-ticket-'+str(rid).zfill(4) and created[1]['parent_id']==catid
-    assert c.execute('SELECT channel_id FROM contact_channel_notices WHERE ticket_id=?',(rid,)).fetchone()[0]==cid
-    assert m.ensure_ticket_channel(gid,botid,rid)==cid and len(created)==2
-    with patch.dict(created[1],{'permission_overwrites':[]}):
-        try:m.ensure_ticket_channel(gid,botid,rid,cid);raise AssertionError('Public ticket allowed')
-        except m.discord_auth.DiscordError:pass
-    dm=next(kw['data'] for path,kw in calls if path=='/channels/'+cid+'/messages')
-    assert 'Help' in dm['embeds'][0]['description'] and newkey not in str(dm)
-    assert not any('/users/@me/channels' in path for path,kw in calls)
-    with db() as tc:
-        assert m.route_command(tc,a,m.SUPPORT_CHANNEL,cmd(a,'423456789012345679','-claim ticket '+m.label(rid)),t) is not None
-        assert m.lookup(tc,'',newkey)['status']=='Delivered'
-    messages.append(cmd(a,'423456789012345680','-claim ticket'))
-    m.poll_one(db,levels,t+10)
-    assert m.lookup(c,'',newkey)['assignee']==a and m.lookup(c,'',newkey)['status']=='Claimed'
-    m.sync_one(db,t+11)
-    assert any('Claimed by A. Richards' in str(kw.get('data')) for path,kw in calls if kw.get('method')=='PATCH')
-    with db() as tc:
-        tc.execute('BEGIN IMMEDIATE')
-        assert 'claimed by A. Richards' in m.route_command(tc,b,cid,cmd(b,'523456789012345680','-claim ticket '+m.label(rid)),t+12)
-        assert 'Only the claiming' in m.route_command(tc,b,cid,cmd(b,'523456789012345681','-reply '+m.label(rid)+' Wrong recipient'),t+12)
-        assert 'Reply delivered' in m.route_command(tc,a,cid,cmd(a,'523456789012345682','-reply We can help.'),t+12)
-        assert m.route_command(tc,a,cid,cmd(a,'523456789012345682','-reply We can help.'),t+12) is None
-        assert 'closed' in m.route_command(tc,a,cid,cmd(a,'523456789012345683','-close'),t+12)
-        assert 'already closed' in m.route_command(tc,a,cid,cmd(a,'523456789012345684','-reply '+m.label(rid)+' Late message'),t+12)
-    row=m.lookup(c,'',newkey)
-    assert row['status']=='Closed' and 'We can help.' in m.ticket(c,row,newkey)
-    assert c.execute('SELECT count(*) FROM contact_replies').fetchone()[0]==1
-    m.sync_one(db,t+80)
-    assert any('Closed by A. Richards' in str(kw.get('data')) for path,kw in calls if kw.get('method')=='PATCH')
-print('Private support channel, single notification, claim/reply/close ownership, duplicate protection and public channel refusal passed.')
-# Verify maximum size across submission, storage, display and Discord.
-assert 'maxlength="3000"' in m.form() and ' / 3000 characters' in m.JS
-with db() as tc:long_token=m.issue_form_token(tc)
-long_message='A'*3000
-long_post=Handler({'action':'create',**data,'message':long_message,'form_token':long_token},'null')
-assert m.public_route(long_post,'POST',m.PATH,db) and long_post.status==201
-long_key=__import__('re').search(r'id="ticket-access-key" class="ticket-key" readonly value="([^"]+)"',long_post.wfile.getvalue().decode()).group(1)
-long_row=m.lookup(c,'',long_key)
-assert long_row['message']==long_message and long_message in m.ticket(c,long_row,long_key)
-assert long_message in m.embed(long_row,a)['description'] and len(m.embed(long_row,a)['description'])<=4096
-with db() as tc:too_long_token=m.issue_form_token(tc)
-too_long=Handler({'action':'create',**data,'message':'B'*3001,'form_token':too_long_token},'null')
-assert m.public_route(too_long,'POST',m.PATH,db) and too_long.status==400
-print('3000-character support message accepted, preserved in Discord embed and inbox; 3001 rejected.')
+
+# The visitor's existing private support key can send follow-up messages, without Discord.
+c.execute("CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT,display_name TEXT,rank TEXT,active INTEGER,deleted INTEGER)")
+c.executemany("INSERT INTO users VALUES(?,?,?,?,1,0)",[(1,'commander','Commander','Police Commander'),(2,'staff','Support Agent','Officer'),(3,'other','Other Agent','Officer'),(4,'captain','Captain','Captain')]);c.commit()
+levels={'Officer':2,'Captain':5,'Police Commander':6}
+commander={'id':1,'username':'commander','rank':'Police Commander','level':6,'active':1}
+staff={'id':2,'username':'staff','display_name':'Support Agent','rank':'Officer','level':2,'active':1}
+other={'id':3,'username':'other','rank':'Officer','level':2,'active':1}
+captain={'id':4,'username':'captain','rank':'Captain','level':5,'active':1}
+def require(ok,message='Denied',code=403):
+    if not ok:raise PermissionError(message)
+def act(u,a,**data):
+    with db() as tc:return m.action(tc,u,data,a,levels,require,lambda *args:None,lambda:'now')
+def denied(fn):
+    try:fn()
+    except PermissionError:return
+    raise AssertionError('Unexpected permission grant')
+rid=m.lookup(c,'',newkey)['id']
+assert not m.state(c,commander,levels)['allowed'] and 'tickets' not in m.state(c,commander,levels)
+denied(lambda:act(captain,'support-access',id=2,enabled='yes'))
+denied(lambda:act(staff,'support-claim',id=rid))
+act(commander,'support-access',id=2,enabled='yes')
+act(commander,'support-access',id=3,enabled='yes')
+assert m.state(c,staff,levels)['allowed']
+assert 'key_hash' not in str(m.state(c,staff,levels)) and newkey not in str(m.state(c,staff,levels))
+act(staff,'support-claim',id=rid)
+denied(lambda:act(other,'support-claim',id=rid))
+denied(lambda:act(other,'support-reply',id=rid,message='Wrong agent'))
+act(staff,'support-reply',id=rid,message='We can help.')
+with db() as tc:token=m.issue_form_token(tc)
+post=Handler({'action':'message','key':newkey,'form_token':token,'message':'Thank you, staff!'})
+assert m.public_route(post,'POST',m.PATH,db) and post.status==200 and 'We can help.' in post.wfile.getvalue().decode()
+replay=Handler({'action':'message','key':newkey,'form_token':token,'message':'Duplicate'})
+assert m.public_route(replay,'POST',m.PATH,db) and replay.status==400
+assert [r['origin'] for r in m.state(c,staff,levels)['tickets'][0]['replies']]==['staff','visitor']
+# Closing removes exactly the selected ticket, replies and key; other tickets survive.
+with db() as tc:rid2,key2=m.create(tc,{**data,'subject':'Other ticket'})
+denied(lambda:act(staff,'support-close',id=rid,confirm='no'))
+act(commander,'support-access',id=2,enabled='no')
+assert not m.support_allowed(c,staff) and m.lookup(c,'',newkey)['staff_account'] is None
+denied(lambda:act(staff,'support-reply',id=rid,message='No access'))
+act(other,'support-claim',id=rid)
+act(other,'support-close',id=rid,confirm='yes')
+assert m.lookup(c,'',newkey) is None and m.lookup(c,'',key2)
+assert c.execute('SELECT count(*) FROM contact_replies WHERE ticket_id=?',(rid,)).fetchone()[0]==0
+assert 'tickets' not in m.state(c,staff,levels)
+assert 'restricted Discord support channel' not in m.form()
+print('Website-only support access, Commander+ permission, private key, claim isolation, two-way messages, replay prevention, revocation and single-ticket deletion passed.')
