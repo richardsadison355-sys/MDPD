@@ -1,5 +1,5 @@
 """Private website-only roleplay contact tickets and support workspace."""
-import hashlib,hmac,secrets,time,re
+import hashlib,hmac,secrets,time,re,sqlite3
 from datetime import datetime,timezone
 from html import escape
 from urllib.parse import parse_qs
@@ -205,6 +205,21 @@ def state(c,u,levels):
         out['tickets']=records
     return out
 def action(c,u,d,action,levels,require,audit,now):
+    # The portal's general IntegrityError handler assumes account creation.
+    # Keep support failures specific and roll back every write in this action.
+    c.execute('SAVEPOINT website_support_action')
+    try:
+        result=_action(c,u,d,action,levels,require,audit,now)
+        c.execute('RELEASE SAVEPOINT website_support_action')
+        return result
+    except BaseException as exc:
+        c.execute('ROLLBACK TO SAVEPOINT website_support_action')
+        c.execute('RELEASE SAVEPOINT website_support_action')
+        if isinstance(exc,sqlite3.IntegrityError):
+            print('[MDPD] Support action '+action+' blocked by '+getattr(exc,'sqlite_errorname','database constraint'),flush=True)
+            require(False,'The support request could not be saved because of a related database record. No tickets were changed. Refresh and try again.',409)
+        raise
+def _action(c,u,d,action,levels,require,audit,now):
     if action=='support-read':
         require(support_allowed(c,u) or manager_allowed(u,levels),'Support access required.',403)
         release_ineligible(c)
@@ -267,7 +282,9 @@ def action(c,u,d,action,levels,require,audit,now):
     require(False,'Unknown support action.',400)
 
 def delete_ticket(c,rid):
-    c.execute('DELETE FROM contact_replies WHERE ticket_id=?',(rid,))
-    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='contact_channel_notices'").fetchone():
-        c.execute('DELETE FROM contact_channel_notices WHERE ticket_id=?',(rid,))
+    # Both retired Discord implementations kept child rows with foreign keys to this ticket.
+    # Remove only rows owned by this ID; do not disable foreign-key checking or clear whole tables.
+    for table in ('contact_replies','contact_channel_notices','contact_staff_dm'):
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
+            c.execute('DELETE FROM '+table+' WHERE ticket_id=?',(rid,))
     c.execute('DELETE FROM contact_tickets WHERE id=?',(rid,))

@@ -1,7 +1,7 @@
 import sqlite3
 import mdpd_contact as m
 from unittest.mock import patch
-c=sqlite3.connect(':memory:');c.row_factory=sqlite3.Row;m.migrate(c);c.commit()
+c=sqlite3.connect(':memory:');c.row_factory=sqlite3.Row;c.execute('PRAGMA foreign_keys=ON');m.migrate(c);c.commit()
 data={'name':'RP Visitor','category':'General inquiry','subject':'Question','message':'How do I apply for the department?','certify':'yes'}
 assert m.form().count('data-contact-step')==4
 assert 'Support key number' in m.inbox() and 'name="reference"' not in m.inbox()
@@ -119,3 +119,45 @@ receipt=act(commander,'support-delete',id=direct,confirm='yes')
 assert receipt['deleted_count']==1 and not m.lookup(c,'',keydirect) and m.lookup(c,'',key2)
 assert act(commander,'support-delete',id=direct,confirm='yes')['already_removed']==1
 print('Direct delete, idempotent cleanup, fresh post-delete state and permission checks passed.')
+
+# Reproduce upgraded production databases, not just a fresh install.
+with db() as tc:
+    tc.execute("""CREATE TABLE contact_staff_dm(
+      ticket_id INTEGER NOT NULL REFERENCES contact_tickets(id), uid TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT '', notice TEXT NOT NULL DEFAULT '', cursor TEXT NOT NULL DEFAULT '',
+      next_send INTEGER NOT NULL DEFAULT 0, next_poll INTEGER NOT NULL DEFAULT 0,
+      synced TEXT NOT NULL DEFAULT '', next_sync INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(ticket_id,uid))""")
+    tc.execute("""CREATE TABLE contact_channel_notices(
+      ticket_id INTEGER PRIMARY KEY REFERENCES contact_tickets(id), notice TEXT NOT NULL DEFAULT '',
+      next_send INTEGER NOT NULL DEFAULT 0,synced TEXT NOT NULL DEFAULT '',next_sync INTEGER NOT NULL DEFAULT 0,
+      channel_id TEXT NOT NULL DEFAULT '',cursor TEXT NOT NULL DEFAULT '',next_poll INTEGER NOT NULL DEFAULT 0)""")
+with db() as tc:legacy,keylegacy=m.create(tc,{**data,'subject':'Legacy DM ticket'})
+with db() as tc:bulk,keybulk=m.create(tc,{**data,'subject':'Legacy bulk ticket'})
+with db() as tc:
+    for ticket_id in (legacy,bulk,rid2):
+        tc.execute("INSERT INTO contact_staff_dm(ticket_id,uid) VALUES(?,?)",(ticket_id,'legacy-handler'))
+        tc.execute("INSERT INTO contact_channel_notices(ticket_id) VALUES(?)",(ticket_id,))
+    tc.execute("INSERT INTO contact_replies(message_id,ticket_id,author,message,created) VALUES('legacy-message',?,'Staff','Hello',1)",(legacy,))
+assert c.execute('PRAGMA foreign_keys').fetchone()[0]==1
+assert act(commander,'support-delete',id=legacy,confirm='yes')['deleted_count']==1
+assert act(commander,'support-clean',ids=str(bulk),confirm='DELETE')['deleted_count']==1
+for table in ('contact_staff_dm','contact_channel_notices','contact_replies'):
+    assert not c.execute('SELECT 1 FROM '+table+' WHERE ticket_id IN (?,?)',(legacy,bulk)).fetchone()
+assert not m.lookup(c,'',keylegacy) and not m.lookup(c,'',keybulk) and m.lookup(c,'',key2)
+assert c.execute('SELECT count(*) FROM contact_staff_dm WHERE ticket_id=?',(rid2,)).fetchone()[0]==1
+assert c.execute('SELECT count(*) FROM contact_channel_notices WHERE ticket_id=?',(rid2,)).fetchone()[0]==1
+assert not c.execute('PRAGMA foreign_key_check').fetchall()
+# Unexpected constraints must roll back all writes and return a support-specific error.
+with db() as tc:
+    tc.execute('CREATE TABLE support_test_blocker(ticket_id INTEGER REFERENCES contact_tickets(id))')
+    tc.execute('INSERT INTO support_test_blocker VALUES(?)',(rid2,))
+with db() as tc:another,keyanother=m.create(tc,{**data,'subject':'Rollback test'})
+try:
+    act(commander,'support-clean',ids=str(another)+','+str(rid2),confirm='DELETE')
+except PermissionError as exc:
+    assert 'support request' in str(exc) and 'username' not in str(exc).lower()
+else:raise AssertionError('Constraint error was swallowed')
+assert m.lookup(c,'',key2) and m.lookup(c,'',keyanother)
+assert c.execute('SELECT count(*) FROM contact_staff_dm WHERE ticket_id=?',(rid2,)).fetchone()[0]==1
+assert not c.execute('PRAGMA foreign_key_check').fetchall()
+print('Legacy Discord DM and channel foreign-key cleanup, selected-ticket isolation, rollback and support-specific error tests passed.')
