@@ -13,9 +13,10 @@ rep("        out['promotion_scope']={'can_request':promotion_scope.allowed(u),'d
 rep("        if a=='audit-purge':","        if a in ('support-read','support-access','support-claim','support-reply','support-close'):\n            return mdpd_contact.action(c,u,d,a,ROLE_LEVELS,require,audit,now)\n        if a=='audit-purge':")
 compile(s,'app.py','exec');p.write_text(s)
 p=Path('static/app.js');s=p.read_text()
-rep('${page==="SOP Library"?operationalSopLibrary():page==="Audit Logs"?mdpdAuditPurgePanel()+view():view()}</main>','${page==="Support"?mdpdSupportView():page==="Administration"?mdpdSupportAccessPanel()+view():page==="SOP Library"?operationalSopLibrary():page==="Audit Logs"?mdpdAuditPurgePanel()+view():view()}</main>')
+rep('${page==="SOP Library"?operationalSopLibrary():page==="Audit Logs"?mdpdAuditPurgePanel()+view():view()}</main>','${(page==="Help Needed"||page==="Support")?mdpdSupportView():page==="Administration"?mdpdSupportAccessPanel()+view():page==="SOP Library"?operationalSopLibrary():page==="Audit Logs"?mdpdAuditPurgePanel()+view():view()}</main>')
+rep(" page=id;render();"," if(id==='Support')id='Help Needed';\n if(id==='Help Needed'&&S.support_desk?.allowed){mdpdSupportFilter='all';mdpdSupportSearch='';const account=S.user.id;page=id;render();await mdpdReloadSupport(account);return;}\n page=id;render();")
 p.write_text(s+'\n'+Path('support_desk_ui.js').read_text())
 p=Path('static/style.css');p.write_text(p.read_text()+'\n'+Path('support_desk.css').read_text())
-p=Path('static/index.html');s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=website-support-81',s);p.write_text(s)
+p=Path('static/index.html');s=p.read_text();s=re.sub(r'/app\.js\?v=[^"\x27 ]+','/app.js?v=website-help-needed-82',s);p.write_text(s)
 
-p=Path('static/index.html');s=p.read_text();s=re.sub(r'/style\.css\?v=[^"\x27 ]+','/style.css?v=website-support-81',s);p.write_text(s)
+p=Path('static/index.html');s=p.read_text();s=re.sub(r'/style\.css\?v=[^"\x27 ]+','/style.css?v=website-help-needed-82',s);p.write_text(s)

@@ -50,6 +50,7 @@ if(typeof document!=='undefined'){
 }
 
 const mdpdNavIcons={
+ 'Support':'<path d="M3 14v-3a9 9 0 0 1 18 0v3M3 14a2 2 0 0 0 2 2h2v-6H5a2 2 0 0 0-2 2zm18 0a2 2 0 0 1-2 2h-2v-6h2a2 2 0 0 1 2 2zm-4 2v2a3 3 0 0 1-3 3h-3"/>',
  'Workspace':'<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-7h6v7"/>',
  'Personnel':'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
  'Command':'<path d="m12 3 3 6 6 1-4.5 4.5 1 6.5-5.5-3-5.5 3 1-6.5L3 10l6-1z"/>',

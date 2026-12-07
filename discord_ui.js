@@ -30,7 +30,8 @@ async function prepareProfileAvatar(file){
  }finally{URL.revokeObjectURL(url)}
 }
 const managementNavigation=[
- ['Workspace',[['Overview','Dashboard'],['Messages','Inbox'],['Support','Support']]],
+ ['Workspace',[['Overview','Dashboard'],['Messages','Inbox']]],
+ ['Support',[['Help Needed','Help Needed']]],
  ['Personnel',[['Roster','Roster'],['Attendance','Attendance'],['Activity','Activity Records'],['Leave Requests','Leave Requests'],['LOA Requests','Leave Requests'],['Training Scores','Training Records']]],
  ['Command',[['Promotions','Promotion Requests'],['Promotion Requests','Promotion Requests']]],
  ['Personnel / Unit',[['Ride Along','Ride Along'],['LOA Personnel','LOA Personnel'],['Activity Log','Activity Log'],['Activity Log Review','Activity Log Review']]],
@@ -69,13 +70,22 @@ function modernNavigation(){
   const mobileRoster=document.createElement('button');mobileRoster.type='button';mobileRoster.dataset.action='nav';mobileRoster.dataset.id='Roster';mobileRoster.textContent='Roster';
   const home=phone.querySelector('[data-id="Overview"]');if(home)home.after(mobileRoster);else phone.prepend(mobileRoster);
  }
- const supportButton=side.querySelector('.navbtn[data-id="Support"]');
+ // The Support category contains a single website ticket queue, not a standalone workspace tab.
+ for(const old of side.querySelectorAll('.navbtn[data-id="Support"]'))old.remove();
+ const supportSection=side.querySelector('.management-section[data-support-category]');
+ let supportButton=side.querySelector('.navbtn[data-id="Help Needed"]');
  if(S.support_desk?.allowed&&!supportButton){
-   const b=document.createElement('button');b.type='button';b.className='navbtn';b.dataset.action='nav';b.dataset.id='Support';b.textContent='Support';
-   const workspace=[...side.querySelectorAll('.management-section')].find(x=>x.querySelector('.management-section-label')?.dataset.category==='Workspace');
-   (workspace||side).append(b);
- }else if(!S.support_desk?.allowed&&supportButton){supportButton.remove();}
+   supportButton=document.createElement('button');supportButton.type='button';supportButton.className='navbtn';supportButton.dataset.action='nav';supportButton.dataset.id='Help Needed';supportButton.textContent='Help Needed';
+   const existingMenu=side.querySelector('.management-menu');
+   if(existingMenu){
+     const block=document.createElement('section');block.className='management-section';block.dataset.supportCategory='yes';
+     const label=document.createElement('button');label.type='button';label.className='management-section-label';label.dataset.category='Support';label.textContent='Support';label.style.cssText='width:100%;text-align:left;cursor:pointer;background:transparent;border:0;color:inherit';
+     label.onclick=()=>{const input=existingMenu.querySelector('.nav-search input');if(input?.value.trim())return;if(mdpdCollapsedCategories.has('Support'))mdpdCollapsedCategories.delete('Support');else mdpdCollapsedCategories.add('Support');input?.dispatchEvent(new Event('input'))};
+     block.append(label,supportButton);existingMenu.append(block);existingMenu.querySelector('.nav-search input')?.dispatchEvent(new Event('input'));
+   }else side.append(supportButton);
+ }else if(!S.support_desk?.allowed){supportButton?.remove();supportSection?.remove();}
  if(S.support_desk?.allowed&&!bar.querySelector('.website-support-tag')){const badge=document.createElement('span');badge.className='website-support-tag';badge.textContent='SUPPORT';bar.append(badge)}
+ else if(!S.support_desk?.allowed)bar.querySelector('.website-support-tag')?.remove();
  const buttons=[...side.querySelectorAll('.navbtn[data-action="nav"][data-id]')];
  if(buttons.length&&!side.querySelector('.management-menu')){
   const originalGroups=new Map();
@@ -90,7 +100,7 @@ function modernNavigation(){
   const used=new Set(),sections=[];
   function section(name,entries){
    if(!entries.length)return;
-   const block=document.createElement('section');block.className='management-section';
+   const block=document.createElement('section');block.className='management-section';if(name==='Support')block.dataset.supportCategory='yes';
    const label=document.createElement('button');label.type='button';label.className='management-section-label';label.textContent=name;label.style.cssText='width:100%;text-align:left;cursor:pointer;background:transparent;border:0;color:inherit';block.append(label);
    label.onclick=()=>{if(input.value.trim())return; if(mdpdCollapsedCategories.has(name))mdpdCollapsedCategories.delete(name);else mdpdCollapsedCategories.add(name);filter();};
    for(const b of entries){const original=b.textContent.trim();b.textContent=managementNames[b.dataset.id]||original;b.setAttribute('aria-current',page===b.dataset.id?'page':'false');b.classList.toggle('active',page===b.dataset.id);block.append(b);used.add(b)}
@@ -103,7 +113,7 @@ function modernNavigation(){
   for(const label of side.querySelectorAll('.navlabel'))label.hidden=true;
   const brand=side.querySelector('.brand');if(brand)brand.after(menu);else side.prepend(menu);
   input.value=managementSearch;
-  const filter=()=>{managementSearch=input.value;const q=input.value.trim().toLowerCase();for(const block of sections){const label=block.querySelector('.management-section-label');const name=label.dataset.category||label.textContent;label.dataset.category=name;const collapsed=!q&&mdpdCollapsedCategories.has(name);label.textContent=(collapsed?'▸ ':'▾ ')+name;label.setAttribute('aria-expanded',String(!collapsed));let visible=0;for(const b of block.querySelectorAll('.navbtn')){const permitted=!['Promotions','Promotion Requests'].includes(b.dataset.id)||!!S.promotion_scope?.can_request;const match=permitted&&(!q||(b.textContent+' '+b.dataset.id).toLowerCase().includes(q));b.hidden=!match||collapsed;b.style.display=b.hidden?'none':'';if(match)visible++}block.hidden=!visible}};
+  const filter=()=>{managementSearch=input.value;const q=input.value.trim().toLowerCase();for(const block of menu.querySelectorAll('.management-section')){const label=block.querySelector('.management-section-label');const name=label.dataset.category||label.textContent;label.dataset.category=name;const collapsed=!q&&mdpdCollapsedCategories.has(name);label.textContent=(collapsed?'▸ ':'▾ ')+name;label.setAttribute('aria-expanded',String(!collapsed));let visible=0;for(const b of block.querySelectorAll('.navbtn')){const permitted=(b.dataset.id!=='Help Needed'||!!S.support_desk?.allowed)&&(!['Promotions','Promotion Requests'].includes(b.dataset.id)||!!S.promotion_scope?.can_request);const match=permitted&&(!q||(b.textContent+' '+b.dataset.id).toLowerCase().includes(q));b.hidden=!match||collapsed;b.style.display=b.hidden?'none':'';if(match)visible++}block.hidden=!visible}};
   input.addEventListener('input',filter);filter();
   side.scrollTop=managementScroll;
   side.addEventListener('scroll',()=>{if(side.isConnected&&(side.clientHeight>0))managementScroll=side.scrollTop},{passive:true});

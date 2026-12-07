@@ -5,7 +5,7 @@ function mdpdSupportForm(action,id,label,extra='',cls='primary'){
  return '<form data-endpoint="'+action+'" data-id="'+esc(id)+'" class="support-inline"><input type="hidden" name="id" value="'+esc(id)+'">'+extra+'<div class="formerror"></div><button class="'+cls+'" type="submit">'+esc(label)+'</button></form>';
 }
 function mdpdSupportView(){
- const d=S?.support_desk;if(!d?.allowed)return heading('Support','Restricted workspace')+'<section class="card"><p>Your account does not have the Support tag.</p></section>';
+ const d=S?.support_desk;if(!d?.allowed)return heading('Help Needed','Restricted workspace')+'<section class="card"><p>Your account does not have the Support tag.</p></section>';
  const all=d.tickets||[],mine=t=>Number(t.staff_account)===Number(S.user.id),open=all.filter(t=>!t.staff_account).length;
  const records=all.filter(t=>(mdpdSupportFilter==='all'||(mdpdSupportFilter==='open'&&!t.staff_account)||(mdpdSupportFilter==='mine'&&mine(t))||(mdpdSupportFilter==='claimed'&&t.staff_account))&&[t.id,t.name,t.subject,t.category].join(' ').toLowerCase().includes(mdpdSupportSearch.toLowerCase()));
  const t=records.find(t=>String(t.id)===String(mdpdSupportSelected))||records[0];mdpdSupportSelected=t?.id??null;
@@ -17,17 +17,28 @@ function mdpdSupportView(){
  detail='<div class="support-detail-head"><div><small>MDPD-TKT-'+esc(t.id)+' · '+esc(t.category)+'</small><h3>'+esc(t.subject)+'</h3><p>'+esc(t.name)+' · '+esc(t.staff_account?'Assigned to '+(t.staff_name||'Support Staff'):'Awaiting claim')+'</p></div><div>'+(!t.staff_account?mdpdSupportForm('support-claim',t.id,'Claim ticket'):mine(t)?mdpdSupportForm('support-close',t.id,'Close & delete','<input type="hidden" name="confirm" value="yes">','danger'):'<span class="tag">Claimed</span>')+'</div></div><div class="support-conversation">'+chat+'</div>'+
  (mine(t)?'<form class="support-compose" data-endpoint="support-reply" data-id="'+esc(t.id)+'"><input type="hidden" name="id" value="'+esc(t.id)+'"><label>Reply to visitor<textarea name="message" required maxlength="3000" rows="4" placeholder="Write your reply…"></textarea></label><div class="formerror"></div><button class="primary" type="submit">Send reply</button></form>':'<p class="muted">Claim the ticket before responding. Only the assigned support staff member may reply or close.</p>');
  }
- return heading('Support','Website support desk · Private customer conversations','<button type="button" data-support-refresh>Refresh tickets</button>')+'<section class="card support-hero"><div><small>MDPD · SUPPORT SERVICES</small><h2>Support Desk</h2><p>Manage Contact Us requests without Discord.</p></div><span class="website-support-tag">SUPPORT</span></section><section class="support-metrics"><div class="card"><small>Total open tickets</small><strong>'+all.length+'</strong></div><div class="card"><small>Awaiting claim</small><strong>'+open+'</strong></div><div class="card"><small>Assigned to me</small><strong>'+all.filter(mine).length+'</strong></div></section><section class="support-workspace"><aside class="card support-list"><h3>Ticket queue</h3><label>Search tickets<input type="search" data-support-search value="'+esc(mdpdSupportSearch)+'" placeholder="Name, subject, ticket ID"></label><label>Status<select data-support-filter>'+[['all','All tickets'],['open','Unclaimed'],['mine','My tickets'],['claimed','Claimed']].map(([v,l])=>'<option value="'+v+'" '+(v===mdpdSupportFilter?'selected':'')+'>'+l+'</option>').join('')+'</select></label><div class="support-rows">'+(cards||'<p class="muted">No tickets found.</p>')+'</div></aside><section class="card support-detail">'+detail+'</section></section>';
+ return heading('Help Needed','Website support desk · Private customer conversations','<button type="button" data-support-refresh>Refresh tickets</button>')+'<section class="card support-hero"><div><small>MDPD · SUPPORT SERVICES</small><h2>Help Needed</h2><p>All open Contact Us requests are delivered here. Claim a ticket to respond.</p></div><span class="website-support-tag">SUPPORT</span></section><section class="support-metrics"><div class="card"><small>Total open tickets</small><strong>'+all.length+'</strong></div><div class="card"><small>Awaiting claim</small><strong>'+open+'</strong></div><div class="card"><small>Assigned to me</small><strong>'+all.filter(mine).length+'</strong></div></section><section class="support-workspace"><aside class="card support-list"><h3>Ticket queue</h3><label>Search tickets<input type="search" data-support-search value="'+esc(mdpdSupportSearch)+'" placeholder="Name, subject, ticket ID"></label><label>Status<select data-support-filter>'+[['all','All tickets'],['open','Unclaimed'],['mine','My tickets'],['claimed','Claimed']].map(([v,l])=>'<option value="'+v+'" '+(v===mdpdSupportFilter?'selected':'')+'>'+l+'</option>').join('')+'</select></label><div class="support-rows">'+(cards||'<p class="muted">No tickets found.</p>')+'</div></aside><section class="card support-detail">'+detail+'</section></section>';
 }
 function mdpdSupportAccessPanel(){
  const d=S?.support_desk;if(!d?.manage)return '';
  const accounts=d.accounts||[];
  return '<section class="card support-access"><h3>Support access management</h3><p>Police Commander+ only. Turn on the Support tag to authorize website ticket access. Turning it off immediately revokes access and releases assigned tickets. Command rank alone does not grant support access.</p><label>Find an account<input type="search" data-support-account-search placeholder="Search personnel"></label><div class="support-account-list">'+accounts.map(p=>'<div class="support-account" data-support-account="'+esc((p.username+' '+(p.display_name||'')+' '+p.rank).toLowerCase())+'"><div><strong>'+esc(p.display_name||p.username)+'</strong> <small>'+esc(p.username)+' · '+esc(p.rank)+'</small>'+(p.support?' <span class="website-support-tag">SUPPORT</span>':'')+'</div><form data-endpoint="support-access" data-id="'+esc(p.id)+'" class="support-inline"><input type="hidden" name="id" value="'+esc(p.id)+'"><input type="hidden" name="enabled" value="'+(p.support?'no':'yes')+'"><div class="formerror"></div><button type="submit" role="switch" aria-label="Support access for '+esc(p.username)+'" aria-checked="'+!!p.support+'" class="support-switch '+(p.support?'on':'')+'" '+(!p.active&&!p.support?'disabled':'')+'><span></span>'+ (p.support?'On':'Off')+'</button></form></div>').join('')+'</div></section>';
 }
+let mdpdSupportLoadSequence=0;
+async function mdpdReloadSupport(account){
+ const seq=++mdpdSupportLoadSequence;
+ try{
+   const result=await api('support-read',{});
+   if(seq!==mdpdSupportLoadSequence||!S?.user||String(S.user.id)!==String(account)||!['Help Needed','Support'].includes(page))return;
+   const next=result?.support_desk||result?.result||result;
+   if(typeof next?.allowed!=='boolean')throw new Error('Could not refresh support tickets.');
+   S.support_desk=next;render();
+ }catch(err){if(seq===mdpdSupportLoadSequence&&S?.user&&String(S.user.id)===String(account)&&['Help Needed','Support'].includes(page))toast(err.message,true);}
+}
 if(typeof document!=='undefined'){
  document.addEventListener('click',async e=>{
   const select=e.target.closest?.('[data-support-select]');if(select){mdpdSupportSelected=select.dataset.supportSelect;render();return;}
-  const refresh=e.target.closest?.('[data-support-refresh]');if(refresh){refresh.disabled=true;try{S.support_desk=await api('support-read',{});render();}catch(err){toast(err.message,true);refresh.disabled=false;}}
+  const refresh=e.target.closest?.('[data-support-refresh]');if(refresh){refresh.disabled=true;await mdpdReloadSupport(S.user.id);if(refresh.isConnected)refresh.disabled=false;}
  });
  document.addEventListener('change',e=>{if(e.target.matches('[data-support-filter]')){mdpdSupportFilter=e.target.value;render();}});
  document.addEventListener('input',e=>{

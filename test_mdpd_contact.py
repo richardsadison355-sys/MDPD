@@ -86,3 +86,12 @@ assert c.execute('SELECT count(*) FROM contact_replies WHERE ticket_id=?',(rid,)
 assert 'tickets' not in m.state(c,staff,levels)
 assert 'restricted Discord support channel' not in m.form()
 print('Website-only support access, Commander+ permission, private key, claim isolation, two-way messages, replay prevention, revocation and single-ticket deletion passed.')
+
+# Help Needed is the full open queue, including requests from every public category.
+with db() as tc:
+    for category in m.CATEGORIES:m.create(tc,{**data,'category':category,'subject':'Queue '+category})
+queue=m.state(c,other,levels)['tickets']
+assert set(m.CATEGORIES).issubset({r['category'] for r in queue})
+assert len(queue)==len(m.CATEGORIES)+1 and rid not in {r['id'] for r in queue}
+assert 'tickets' not in m.state(c,captain,levels)
+print('Help Needed queue contains every open contact category and excludes closed tickets and unauthorized users.')
