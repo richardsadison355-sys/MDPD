@@ -139,3 +139,35 @@ dialog::backdrop{background:#0b1c3280!important}
 .landing-login-route .landing-login-content .landing-auth-modal .notice{background:#edf3fa!important;border-color:#b8c9dc!important;color:#173e6c!important}
 .landing-login-route .landing-login-content .landing-auth-modal .formerror{background:#fff1f2!important;color:#962638!important;border-color:#e6bdc3!important}
 .landing-login-route .landing-login-content .landing-auth-modal .formerror:empty{display:none!important}
+
+/* White workspace with navy navigation chrome. Applies only after personnel sign-in. */
+.shell{background:#fff!important;color:#14243b!important}
+.shell .content,.shell .main{background:#fff!important;color:#14243b!important}
+.shell .main .card,.shell .main .panel,.shell .main .record,.shell .main .stat{background:#fff!important;border-color:#d8e2ef!important;box-shadow:0 3px 14px #102b4d0b}
+.shell .main .stat{border-top:3px solid #315c8b!important}
+.shell .topbar{background:#102b4d!important;color:#fff!important;border-bottom:1px solid #294b72!important;box-shadow:0 3px 12px #102b4d22!important}
+.shell .topbar :is(strong,h1,h2,h3,small,.eyebrow,.muted,.nav-breadcrumb,a){color:#f3f7fc!important}
+.shell .topbar .muted,.shell .topbar small,.shell .topbar .eyebrow{color:#d3e2f5!important}
+.shell .sidebar,.mdpd-menu-ready .sidebar,.mdpd-menu-ready .sidebar.open,.mdpd-menu-ready .mdpd-compact-rail{background:#102b4d!important;color:#fff!important;border-right:1px solid #294b72!important;box-shadow:none!important}
+.mdpd-menu-ready .sidebar .brand,.mdpd-menu-ready .sidebar .brand *{color:#fff!important;border-color:#ffffff26!important}
+.mdpd-menu-ready .sidebar .brand small,.mdpd-menu-ready .sidebar small,.mdpd-menu-ready .sidebar .muted,.mdpd-menu-ready .sidebar .eyebrow,.mdpd-menu-ready .sidebar .navlabel{color:#c9dbef!important}
+.mdpd-menu-ready .management-section{border-bottom:1px solid #ffffff18!important}
+.mdpd-menu-ready .management-section-label{color:#e3edf9!important;background:transparent!important;font-weight:800!important}
+.mdpd-menu-ready .management-section-label:hover{background:#20456f!important;color:#fff!important}
+.shell .sidebar .navbtn,.mdpd-menu-ready .sidebar .management-menu .navbtn{background:transparent!important;color:#e1ecf9!important;border-color:transparent!important;font-weight:650!important}
+.shell .sidebar .navbtn:hover,.mdpd-menu-ready .sidebar .management-menu .navbtn:hover{background:#20456f!important;color:#fff!important}
+.shell .sidebar .navbtn.active,.mdpd-menu-ready .sidebar .management-menu .navbtn.active{background:#285581!important;color:#fff!important;border-color:#3b6691!important;box-shadow:inset 3px 0 #8fbcec!important;font-weight:800!important}
+.mdpd-menu-ready .sidebar .nav-search input{background:#193b60!important;color:#fff!important;border:1px solid #496d94!important}
+.mdpd-menu-ready .sidebar .nav-search input::placeholder{color:#c1d4ec!important}
+.mdpd-menu-ready .sidebar .bottom{border-color:#ffffff26!important}
+.shell .sidebar a,.mdpd-menu-ready .sidebar a{color:#e3edf9!important}
+.mdpd-menu-ready .sidebar .bottom button,.mdpd-menu-ready .mdpd-menu-close,.mdpd-menu-ready .topbar .mdpd-menu-toggle,.shell .topbar .header-files-button,.shell .topbar .discord-header-avatar{background:#20456f!important;color:#fff!important;border-color:#496d94!important}
+.mdpd-menu-ready .topbar .mdpd-menu-toggle:hover,.mdpd-menu-ready .mdpd-menu-close:hover,.shell .topbar .header-files-button:hover{background:#315c8b!important;color:#fff!important}
+.mdpd-menu-ready .mdpd-rail-item{background:transparent!important;color:#d3e2f5!important}
+.mdpd-menu-ready .mdpd-rail-item:hover,.mdpd-menu-ready .mdpd-rail-item.active{background:#285581!important;color:#fff!important;border-color:#496d94!important}
+.shell .topbar .tag:not(.good):not(.warn):not(.bad){background:#20456f!important;color:#fff!important;border-color:#496d94!important}
+.shell .phone-tabs{background:#102b4d!important;border-top:1px solid #294b72!important}
+.shell .phone-tabs button{background:transparent!important;color:#e3edf9!important;border-color:transparent!important}
+.shell .phone-tabs button[aria-current=page]{background:#285581!important;color:#fff!important;border-color:#496d94!important}
+.shell :is(.sidebar,.topbar,.mdpd-compact-rail,.phone-tabs) :is(button,a,input):focus-visible{outline:2px solid #a5ccf8!important;outline-offset:2px}
+@media(max-width:850px){.mdpd-menu-ready .sidebar.open{background:#102b4d!important}.shell .topbar{background:#102b4d!important}}
