@@ -213,3 +213,13 @@ dialog::backdrop{background:#0b1c3280!important}
 :is(.shell .main,dialog,.modal,.modalbody) .tag.warn{color:#70501a!important}
 :is(.shell .main,dialog,.modal,.modalbody) :is(.tag.bad,.formerror,button.danger){color:#962638!important}
 .landing-public:not(.landing-login-route) :is(.landing-about,.landing-contact,.landing-features,.mdpd-executive,.landing-divisions) :is(h2,h3,p){color:#111!important}
+
+/* Navy document sizing toolbar across SOPs, rosters and PDF previews. */
+.mdpd-document-tools,.shell .main .mdpd-document-tools{background:#102b4d!important;color:#fff!important;border:1px solid #294b72!important}
+.mdpd-document-tools>span,.shell .main .mdpd-document-tools>span{color:#fff!important;font-weight:750}
+.mdpd-document-tools>small,.shell .main .mdpd-document-tools>small{color:#dce8f6!important}
+.mdpd-document-tools>a,.shell .main .mdpd-document-tools>a{color:#fff!important;text-decoration:underline;text-underline-offset:3px}
+.mdpd-document-tools>button,.shell .main .mdpd-document-tools>button{background:#fff!important;color:#111!important;border:1px solid #c6d7eb!important;font-weight:650}
+.mdpd-document-tools>button:hover,.shell .main .mdpd-document-tools>button:hover{background:#e5effb!important;color:#111!important;border-color:#a5ccf8!important}
+.mdpd-document-tools :is(button,a):focus-visible{outline:2px solid #a5ccf8!important;outline-offset:2px}
+.sop-pages figcaption,.shell .main .sop-pages figcaption{color:#111!important}
