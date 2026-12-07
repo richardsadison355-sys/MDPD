@@ -16,3 +16,69 @@ body{background:var(--bg);color:var(--text)}
 .shell a{color:#204771}.shell .sidebar a,.shell .topbar a{color:#e3edf9!important}
 .shell .division-tile{background:#fff!important;border-color:#ccd7e5!important;color:#142238!important}.shell .division-tile strong{color:#17395e!important}.shell .division-tile span{color:#a52031!important}
 .shell .recruitment-banner{background:linear-gradient(120deg,#0b1c31,#24466d)!important;color:#fff!important;border-color:#d8293a!important}.shell .recruitment-banner h2,.shell .recruitment-banner .eyebrow,.shell .recruitment-banner p{color:white!important}
+
+/* Bright white personnel workspace and high-contrast authentication surfaces.
+   Scoped to authenticated shell, profile/password gates and the dedicated login route.
+   Keep the public navy masthead and hero untouched. */
+.shell,.landing-login-route,.password-gate,.profile-gate{--bg:#f5f7fa;--panel:#fff;--panel2:#f1f4f8;--line:#d8e0e9;--text:#111c2c;--muted:#435269;--accent:#17395e;--gold:#b42334;--mdpd-dark:#132943;--mdpd-deep:#0e2035;--mdpd-gold:#d8293a;--mdpd-light:#e6edf6}
+.shell .content,.shell .main{background:#f5f7fa!important;color:#111c2c!important}
+.shell .topbar{background:#fff!important;color:#111c2c!important;border-bottom:1px solid #d8e0e9!important;box-shadow:0 2px 12px #1329430a!important}
+.shell .topbar strong,.shell .topbar .eyebrow,.shell .nav-breadcrumb{color:#132943!important}
+.shell .topbar .eyebrow{font-weight:800!important;letter-spacing:.08em}
+.shell .topbar .muted{color:#435269!important}.shell .topbar a{color:#17395e!important}
+.shell .sidebar,.mdpd-menu-ready .sidebar,.mdpd-menu-ready .sidebar.open,.mdpd-menu-ready .mdpd-compact-rail{background:#fff!important;color:#111c2c!important;border-right:1px solid #d8e0e9!important;box-shadow:none!important}
+.mdpd-menu-ready .sidebar .brand,.mdpd-menu-ready .sidebar .brand *{color:#122943!important;border-color:#e3e8ef!important}
+.mdpd-menu-ready .sidebar .brand small,.mdpd-menu-ready .sidebar small,.mdpd-menu-ready .sidebar .muted,.mdpd-menu-ready .sidebar .eyebrow{color:#435269!important;font-weight:600}
+.mdpd-menu-ready .management-section{border-bottom:1px solid #e9edf3!important}
+.mdpd-menu-ready .management-section-label{background:transparent!important;color:#132943!important;font-weight:800!important;letter-spacing:.03em!important;font-size:12px!important}
+.mdpd-menu-ready .management-section-label:hover{background:#f0f4f9!important;color:#132943!important}
+.mdpd-menu-ready .sidebar .management-menu .navbtn{color:#26384f!important;background:transparent!important;border-color:transparent!important;font-weight:600!important;font-size:13px!important}
+.mdpd-menu-ready .sidebar .management-menu .navbtn:hover{background:#f0f4f9!important;color:#132943!important}
+.mdpd-menu-ready .sidebar .management-menu .navbtn.active{background:#e9eff8!important;color:#102b4e!important;border-color:#d7e2f0!important;box-shadow:inset 3px 0 #d8293a!important;font-weight:800!important}
+.mdpd-menu-ready .sidebar .nav-search input{background:#f7f9fc!important;color:#132943!important;border:1px solid #d8e0e9!important}
+.mdpd-menu-ready .sidebar .nav-search input::placeholder{color:#536479!important}
+.mdpd-menu-ready .sidebar .bottom{border-color:#d8e0e9!important}.mdpd-menu-ready .sidebar a{color:#17395e!important}
+.mdpd-menu-ready .sidebar .bottom button,.mdpd-menu-ready .mdpd-menu-close,.mdpd-menu-ready .topbar .mdpd-menu-toggle,.shell .header-files-button,.shell .discord-header-avatar{background:#f3f6fa!important;color:#17395e!important;border-color:#d5dfea!important}
+.mdpd-menu-ready .topbar .mdpd-menu-toggle:hover,.mdpd-menu-ready .mdpd-menu-close:hover{background:#e6edf6!important;color:#102b4e!important}
+.mdpd-menu-ready .mdpd-rail-item{background:transparent!important;color:#354c68!important;font-weight:650!important}.mdpd-menu-ready .mdpd-rail-item:hover,.mdpd-menu-ready .mdpd-rail-item.active{background:#e9eff8!important;color:#102b4e!important;border-color:#d7e2f0!important}
+.shell .main .heading h2{font-size:clamp(24px,2.4vw,34px)!important;font-weight:850!important;letter-spacing:-.035em;line-height:1.2;color:#10233e!important}
+.shell .main h3{font-weight:800!important;color:#132943!important;letter-spacing:-.015em}
+.shell .main h4,.shell .main label,.shell .main legend{color:#172b45;font-weight:700}
+.shell .main p,.shell .main td{line-height:1.55}.shell .main .muted,.shell .main .heading p{color:#435269!important}
+.shell .main .card,.shell .main .panel,.shell .main .record{background:#fff!important;border:1px solid #dce3ec!important;box-shadow:0 2px 10px #13294307;border-radius:11px}
+.shell .main .stat{border-top:3px solid #d8293a!important}.shell .main .stat strong{font-weight:850!important;color:#10233e!important}
+.shell th{background:#f0f4f9!important;color:#1b3657!important;font-weight:750}
+.shell .main input:not([type=checkbox]):not([type=radio]),.shell .main textarea,.shell .main select{background:#fff!important;color:#111c2c!important;border-color:#cbd6e3!important}
+.shell .main input::placeholder,.shell .main textarea::placeholder{color:#5c6c80!important}
+.shell .main button:not(.primary):not(.danger):not(.support-switch):not(.tag){background:#f7f9fc;color:#17395e;border-color:#d5dfea}
+.shell .main button.primary,.shell .main .application-open{background:#17395e!important;border-color:#17395e!important;color:#fff!important;font-weight:750}
+.shell .main button.danger{color:#9f2030!important;background:#fff2f3!important;border-color:#e6bdc3!important}
+.shell .main .support-hero,.shell .main .recruitment-banner{background:#fff!important;color:#132943!important;border:1px solid #dce3ec!important;border-top:3px solid #d8293a!important}
+.shell .main .support-hero h2,.shell .main .support-hero p,.shell .main .support-hero small,.shell .main .recruitment-banner h2,.shell .main .recruitment-banner p,.shell .main .recruitment-banner .eyebrow{color:#132943!important}
+.shell .main .support-hero h2{font-weight:850!important}
+.shell .main .support-ticket-row.selected,.shell .main .support-metric.selected,.shell .main .division-access-summary,.shell .main .division-access-choice:has(input:checked){background:#e9eff8!important;color:#102b4e!important;border-color:#9eb3ce!important}
+.shell .main .support-bubble{background:#f3f6fa!important;color:#172b45!important;border-color:#dce3ec!important}.shell .main .support-bubble.staff{background:#e9eff8!important;color:#172b45!important}
+.shell .main .division-access-management{border-top:3px solid #d8293a!important}
+.shell .main .support-switch.on{background:#17395e!important;color:white!important}
+.shell .main .division-tile{background:#fff!important;color:#132943!important}.shell .main .division-tile strong{color:#132943!important;font-weight:800}
+.shell .main .tag.good{background:#e4f3e8!important;color:#235536!important}.shell .main .tag.bad{color:#9f2030!important}.shell .main .tag.warn{color:#70501a!important}
+.shell .main a{color:#17395e;font-weight:600}
+.shell :is(button,a,input,select,textarea):focus-visible,.landing-login-route :is(button,a,input,select,textarea):focus-visible{outline:2px solid #25598d!important;outline-offset:2px}
+.landing-public.landing-login-route{background:#f0f3f8!important}
+.landing-login-route .landing-login-page{background:#fff!important;border:1px solid #d8e0e9;box-shadow:0 16px 48px #13294314}
+.landing-login-route .landing-login-page .landing-login-brand{background:linear-gradient(145deg,#f6f8fb,#e7edf5)!important;color:#132943!important;border:1px solid #d8e0e9}
+.landing-login-route .landing-login-brand::before{background:url('/mdpd-official-logo.png') center 38%/82% auto no-repeat;opacity:.055}
+.landing-login-route .landing-login-brand h2,.landing-login-route .landing-login-brand p,.landing-login-route .landing-login-brand small{color:#132943!important;text-shadow:none!important}
+.landing-login-route .landing-login-brand h2{font-weight:850!important}
+.landing-login-route .landing-login-content,.landing-login-route .landing-login-controls .landing-auth-modal{background:#fff!important;color:#111c2c!important}
+.landing-login-route .landing-login-content h2{color:#10233e!important;font-weight:850!important}
+.landing-login-route .landing-login-content>p,.landing-login-route .landing-auth-modal p,.landing-login-route .landing-auth-modal small,.landing-login-route .landing-auth-modal .muted{color:#435269!important}
+.landing-login-route .landing-auth-modal label,.landing-login-route .landing-auth-modal h3,.landing-login-route .landing-auth-modal h4{color:#132943!important;font-weight:750!important}
+.landing-login-route .landing-auth-modal input:not([type=checkbox]):not([type=hidden]){background:#fff!important;border:1px solid #bdcadb!important;color:#111c2c!important}
+.landing-login-route .landing-auth-modal input::placeholder{color:#536479!important}
+.landing-login-route .landing-auth-modal form{border-color:#e1e7ef!important}
+.landing-login-route .landing-auth-modal form button[type=submit]{background:#17395e!important;color:#fff!important;font-weight:800!important}
+.landing-login-route .landing-auth-modal .discord-login a:not(.discord-button),.landing-login-route .landing-login-back{color:#17395e!important;font-weight:650}
+.landing-login-route .landing-auth-modal .formerror,.landing-login-route .landing-auth-modal .notice{color:#9f2030!important}
+.password-gate,.profile-gate{background:#f5f7fa!important;color:#132943!important}.password-gate .panel,.profile-gate .panel{background:#fff!important;color:#132943!important;border-color:#d8e0e9!important}
+@media(max-width:850px){.shell .main .heading h2{font-size:25px!important}.mdpd-menu-ready .sidebar.open{background:#fff!important}}

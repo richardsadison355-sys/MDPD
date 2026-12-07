@@ -23,3 +23,5 @@ assert(vm.runInContext("mdpdPublicDivisions().includes('Field Training Division'
 assert(landingCss.includes('#d8293a')&&landingCss.includes('object-fit:cover!important'));
 assert(navy.includes('.mdpd-menu-ready .sidebar')&&navy.includes('#d8293a'));
 console.log('Navy/red public masthead, real search destinations, public divisions, hero overlay and authenticated theme checks passed.');
+
+const white=navy.slice(navy.indexOf('/* Bright white personnel workspace'));assert(white.includes('.mdpd-menu-ready .sidebar.open')&&white.includes('background:#fff!important'));assert(white.includes('.shell .main .heading h2')&&white.includes('font-weight:850!important'));assert(white.includes('.landing-public.landing-login-route')&&white.includes('.landing-login-route .landing-auth-modal form button[type=submit]'));assert(!white.includes('.landing-public:not(.landing-login-route)'));assert(white.includes('.shell .main .tag.good')&&white.includes('color:#235536!important'));assert(fs.readFileSync('static/style.css','utf8').endsWith(white));console.log('White authenticated theme, high-contrast login typography, status colors and final stylesheet precedence checks passed.');
