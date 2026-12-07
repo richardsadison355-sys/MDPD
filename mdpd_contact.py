@@ -111,6 +111,8 @@ button:disabled{opacity:.55;cursor:not-allowed}
 footer{font-size:12px;color:#43566e;text-align:center;margin-top:30px}
 @media(max-width:600px){header{padding:22px 16px}header img{width:58px;height:68px;margin-right:12px}header small{font-size:9px}main{padding:0 14px 24px;margin:18px auto}.contact-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.actions{gap:8px}button,.button{padding:10px 14px}.ticket-key{font-size:13px}.ticket-receipt{padding:14px}}
 """
+SUPPORT_CSS += """body{--text:#111;--muted:#404040}main h2,main h3,main label,.panel>small,.ticket-reply strong,.contact-review dt,.ticket-key{color:#111}main input,main textarea,main select{color:#111;background:#fff}input::placeholder,textarea::placeholder{color:#555}.contact-steps span{color:#111}.contact-steps [aria-current=step],button,.button{color:#fff}button.secondary,a.button[href="#ticket-box"],a.button[href="/api/mdpd-contact"]{color:#111}.error{color:#8e2030}"""
+
 def shell(body):
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Contact Us | MDPD</title><script defer src="/api/mdpd-contact.js"></script><style>'+SUPPORT_CSS+'</style></head><body><header><img src="/mdpd-official-logo.png" alt="MDPD logo"><small>ATLANTIC COAST ROLEPLAY · OFFICE OF COMMAND STAFF</small><h1>Website Support</h1><p>Submit a support request or check your private Contact Staff messages</p></header><main><a href="/">← Homepage</a>'+body+'<footer>Fictional roleplay community only. Not a real police or emergency service.</footer></main></body></html>'
 def inbox():
