@@ -160,3 +160,32 @@ for rank,level in all_ranks.items():
 assert not d.state(c,{'id':2,'rank':'Probie','level':7},all_ranks)['catalog']
 assert not d.state(c,{'id':2,'rank':'Officer','level':1},all_ranks)['catalog']
 print('All Officer+ ranks have five recruitment tiles without approval or Discord division roles; protected documents remain restricted.')
+
+# Real upgraded database and authenticated command/manual access, including rank changes.
+mc=sqlite3.connect(':memory:');mc.row_factory=sqlite3.Row;mc.execute('PRAGMA foreign_keys=ON')
+mc.execute('CREATE TABLE users(id INTEGER PRIMARY KEY,username TEXT,display_name TEXT,rank TEXT,level INTEGER,active INTEGER,deleted INTEGER)')
+mc.executemany('INSERT INTO users VALUES(?,?,?,?,?,1,0)',[(1,'chief','Chief','Chief',7),(2,'officer','Officer','Officer',2),(3,'lt','Lieutenant','LT',4),(4,'captain','Captain','Captain',5),(5,'cadet','Cadet','Cadet',0),(6,'commander','Commander','Police Commander',5)])
+d.manual_migrate(mc)
+chief=dict(mc.execute('SELECT * FROM users WHERE id=1').fetchone());officer=dict(mc.execute('SELECT * FROM users WHERE id=2').fetchone());lt=dict(mc.execute('SELECT * FROM users WHERE id=3').fetchone());captain=dict(mc.execute('SELECT * FROM users WHERE id=4').fetchone());cadet=dict(mc.execute('SELECT * FROM users WHERE id=5').fetchone());commander=dict(mc.execute('SELECT * FROM users WHERE id=6').fetchone())
+def assign(actor,uid,keys,mode='manual'):return d.set_assignment(mc,actor,{'id':uid,'divisions':keys,'mode':mode},levels,require,lambda *args:None,lambda:'now')
+def forbidden(fn,code):
+    try:fn()
+    except HTTPError as exc:assert exc.args[0]==code
+    else:raise AssertionError('Expected access denial')
+for actor in (officer,lt,captain):forbidden(lambda:assign(actor,2,['k9']),403)
+forbidden(lambda:assign(chief,2,['k9','swat','traffic']),400)
+forbidden(lambda:assign(chief,2,['k9','k9']),400)
+forbidden(lambda:assign(chief,2,['unknown']),400)
+assign(commander,2,['k9','traffic']);assert d.access(mc,officer,levels)[0]==['k9','traffic']
+assert d.state(mc,officer,levels)['manual']
+forbidden(lambda:d.serve(Response(),mc,officer,levels,'/api/division-pdf/swat/application.pdf',require),403)
+d.serve(Response(),mc,officer,levels,'/api/division-pdf/traffic/application.pdf',require)
+assign(chief,3,list(d.DIVISIONS));assert d.access(mc,lt,levels)[0]==list(d.DIVISIONS)
+assert d.access(mc,{**lt,'rank':'Officer','level':2},levels)[0]==list(d.DIVISIONS)[:2]
+assign(chief,5,['fto']);assert d.state(mc,cadet,levels)['eligible'] and d.access(mc,cadet,levels)[0]==['fto']
+assert not d.access(mc,{**cadet,'active':0},levels)[0]
+assign(chief,2,[]);assert d.access(mc,officer,levels)[0]==[]
+assign(chief,2,[],'automatic');assert d.manual_selection(mc,2) is None
+assert not d.management_state(mc,captain,levels)['allowed']
+assert d.management_state(mc,commander,levels)['allowed']
+print('Commander+ manual grants, two-division limit, LT+ all divisions, demotion cap, cadet assignment, PDF isolation, revoke and restore tests passed.')
