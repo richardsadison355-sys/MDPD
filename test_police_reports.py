@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as tmp:
         except app.APIError as e: assert e.status==status,(e.status,e.msg)
         else: raise AssertionError('Expected denial')
     def data(kind):
-        d={'report_kind':kind}
+        d={'report_kind':kind,'shift_certify':'yes'}
         for _,fields in pr.TEMPLATES[kind][1]:
             for key,label,*types in fields:
                 t=types[0] if types else 'text'
@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
         return d
     with app.db() as c:
         cadet=add(c,'testcadet','Cadet',0); probie=add(c,'testprobie','Probie',1); officer=add(c,'testofficer','Officer',2); other=add(c,'testother','Officer',2); chief=add(c,'testchief','Chief',7)
-        assert len(pr.TEMPLATES)==10
+        assert len(pr.TEMPLATES)==11
         for u in (cadet,probie):
             deny(lambda:h.mutate(c,u,'police-report-create',data('arrest'),{}),403)
             assert 'police_reports' not in h.state(c,u,{'csrf':'test'})
@@ -38,9 +38,9 @@ with tempfile.TemporaryDirectory() as tmp:
         r=pr.list_reports(c,officer,app.rows)[0]
         deny(lambda:h.mutate(c,other,'police-report-read',{'id':r['id']},{}),404)
         deny(lambda:h.mutate(c,cadet,'police-report-read',{'id':r['id']},{}),403)
-        assert len(h.state(c,officer,{'csrf':'test'})['police_reports'])==9
+        assert len(h.state(c,officer,{'csrf':'test'})['police_reports'])==10
         assert len(h.state(c,other,{'csrf':'test'})['police_reports'])==0
-        assert len(h.state(c,chief,{'csrf':'test'})['police_reports'])==9
+        assert len(h.state(c,chief,{'csrf':'test'})['police_reports'])==10
         deny(lambda:h.mutate(c,officer,'police-report-create',data('supervisor'),{}),403)
         for r in pr.list_reports(c,chief,app.rows):
             read=h.mutate(c,chief,'police-report-read',{'id':r['id']},{})
@@ -62,5 +62,5 @@ with tempfile.TemporaryDirectory() as tmp:
         assert all(r['kind']!='supervisor' for r in h.state(c,demoted,{'csrf':'test'})['police_reports'])
         deny(lambda:h.mutate(c,demoted,'police-report-read',{'id':lrid},{}),404)
         print('Lieutenant+ supervisory creation, Sergeant denial, spoofed-level denial and demoted-account visibility tests passed.')
-    with app.db() as c: assert len(pr.list_reports(c,officer,app.rows))==9
-    print('Police report tests passed: all nine templates, required fields, choices, rank access, privacy, command access, verified author, persistence.')
+    with app.db() as c: assert len(pr.list_reports(c,officer,app.rows))==10
+    print('Police report tests passed: all ten general templates, required fields, choices, rank access, privacy, command access, verified author, persistence.')

@@ -8,7 +8,7 @@ import police_review
 from mdpd_branding import draw_logo
 def build(r):
     out=BytesIO(); title,sections=pr.TEMPLATES[r['kind']]
-    ink=HexColor('#183528'); line=HexColor('#bacdbd'); gray=HexColor('#e5eee5'); green=HexColor('#103b2b'); gold=HexColor('#d4af52')
+    ink=HexColor('#111111'); line=HexColor('#c6d7eb'); gray=HexColor('#edf3fa'); green=HexColor('#102b4d'); gold=HexColor('#477fb6')
     label=ParagraphStyle('label',fontName='Helvetica',fontSize=8,leading=10,textColor=ink)
     value=ParagraphStyle('value',fontName='Helvetica',fontSize=10,leading=14,textColor=ink,wordWrap='CJK')
     heading=ParagraphStyle('heading',fontName='Helvetica-Bold',fontSize=10,leading=13,textColor=ink)
@@ -35,11 +35,14 @@ def build(r):
                 if len(pending)==3:flush()
         flush()
     story.extend([Spacer(1,12),para('SIGNATURES',heading),table([[cell('Submitting officer (account verified)',r['author_name']+' / '+r['author_rank']+' / '+r['author_callsign']),cell('Approval / approving supervisor',next(((h['actor_name']+' (automatic by rank)' if h['action']=='Auto-approved by rank' else h['actor_name']) for h in r.get('review_history',[]) if h['action'] in ('Approved','Auto-approved by rank')),'Pending approval') if r.get('review_status')=='Approved' else 'Pending approval')]],[270,270])])
+    if r['kind']=='shift':
+        approved=next((h for h in r.get('review_history',[]) if h['action']=='Approved'),None) if r.get('review_status')=='Approved' else None
+        story.extend([Spacer(1,8),para('MANDATORY END-OF-SHIFT REPORT — ELECTRONIC SIGNATURE RECORD',heading),para('Officer signature: '+str(r['fields'].get('signed',''))+' | Submitted: '+str(r['created'])),para('Captain+ supervisor signature: '+(approved['actor_name']+' | Signed: '+approved['created'] if approved else 'Pending independent Captain+ signature and approval'))])
     def footer(c,d):
         c.setFillColor(green);c.rect(0,710,612,82,fill=1,stroke=0)
         c.setFillColor(gold);c.rect(0,707,612,3,fill=1,stroke=0)
         c.setFillColor(white);c.roundRect(36,723,53,53,5,fill=1,stroke=0);draw_logo(c,40,727,45)
-        c.setFont('Helvetica-Bold',15);c.drawString(102,751,'MIAMI-DADE POLICE DEPARTMENT')
+        c.setFillColor(white);c.setFont('Helvetica-Bold',15);c.drawString(102,751,'MIAMI-DADE POLICE DEPARTMENT')
         c.setFont('Helvetica',9);c.drawString(102,733,'ATLANTIC COAST ROLEPLAY / OFFICIAL REPORT')
         c.setFillColor(ink)
         c.setStrokeColor(line);c.line(36,40,576,40);c.setFont('Helvetica',8);c.drawString(36,28,'MDPD / ACRP ROLEPLAY RECORD');c.drawRightString(576,28,'RP-'+str(r['id'])+' | Page '+str(d.page))

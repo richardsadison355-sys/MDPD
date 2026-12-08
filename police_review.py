@@ -24,8 +24,9 @@ def migrate(c):
     )""")
     c.execute('CREATE INDEX IF NOT EXISTS police_report_review_queue ON police_reports(review_status,id)')
 
-def queue(c,rows):
-    return rows(c,'SELECT id,kind,author_id,author_name,author_rank,author_callsign,created,review_status,review_version FROM police_reports ORDER BY id DESC')
+def queue(c,rows,u=None,levels=None):
+    records=rows(c,'SELECT id,kind,author_id,author_name,author_rank,author_callsign,created,review_status,review_version FROM police_reports ORDER BY id DESC')
+    return [r for r in records if r['kind']!='shift' or (u is not None and pr.auto_approval_allowed(u,levels))]
 
 def identity(u):
     return (u.get('display_name') or u['fivem'])+' / '+u['rank']+' / '+u['callsign']
@@ -40,6 +41,7 @@ def read(c,u,d,levels,require,one,rows,integer):
     r=one(c,'SELECT * FROM police_reports WHERE id=?',(integer(d,'id'),))
     require(r and (r['author_id']==u['id'] or allowed(u,levels) or u['level']>=6),'Report not found or access restricted.',404)
     require(r['kind']!='supervisor' or pr.supervisor_allowed(u,levels),'Report not found or access restricted.',404)
+    require(r['kind']!='shift' or r['author_id']==u['id'] or pr.auto_approval_allowed(u,levels),'Shift report not found or access restricted.',404)
     r['fields']=json.loads(r['fields'])
     r['review_history']=history(c,r['id'],rows)
     return r
@@ -61,11 +63,12 @@ def text_value(d,key,limit,require):
 def review(c,u,d,levels,require,one,integer,audit,now,send):
     require(allowed(u,levels),'Lieutenant or higher is required to review reports.')
     r=checked_report(c,d,one,integer,require)
-    require(r['author_id']!=u['id'],'Another LT+ must review your own report.')
+    if r['kind']=='shift':require(pr.auto_approval_allowed(u,levels),'Captain or higher is required to review shift reports.',403)
+    require(r['author_id']!=u['id'],'Another Captain+ must review your own shift report.' if r['kind']=='shift' else 'Another LT+ must review your own report.',403)
     require(r['review_status']=='Pending Review' and str(r['review_version'])==str(d.get('version')),'Report changed; reopen it before reviewing.',409)
     decision=d.get('decision')
     require(decision in ('approve','return'),'Select a review decision.',400)
-    fields={f[0]:f[1] for _,fs in pr.TEMPLATES[r['kind']][1] for f in fs if len(f)<3 or f[2] not in ('sign','sign-rank')}
+    fields={f[0]:f[1] for _,fs in pr.TEMPLATES[r['kind']][1] for f in fs if len(f)<3 or f[2] not in ('sign','sign-rank','sign-name')}
     note=text_value(d,'review_note',3000,require)
     corrections={}
     for key in d:
@@ -79,6 +82,7 @@ def review(c,u,d,levels,require,one,integer,audit,now,send):
         status='Corrections Required'; action='Returned for Correction'
     else:
         require(not corrections,'Clear field correction notes before approving.',400)
+        if r['kind']=='shift':require(d.get('supervisor_certify')=='yes','Captain+ electronic signature is required before approval.',400)
         status='Approved'; action='Approved'
     save_event(c,r,u,action,note,corrections,now)
     c.execute('UPDATE police_reports SET review_status=?,review_version=review_version+1 WHERE id=?',(status,r['id']))
@@ -90,15 +94,19 @@ def review(c,u,d,levels,require,one,integer,audit,now,send):
 def resubmit(c,u,d,levels,require,one,integer,audit,now):
     pr.require_access(u,levels,require)
     r=checked_report(c,d,one,integer,require)
-    require(u['level']>=5 and levels.get(u['rank'],-1)>=5,'Captain or higher is required to edit reports.',403)
+    if r['kind']=='shift':
+        require(r['author_id']==u['id'],'Only the signing officer may correct a returned shift report.',403)
+        require(r['review_status']=='Corrections Required','Only returned shift reports may be edited.',409)
+        require(d.get('shift_certify')=='yes','Confirm your electronic officer signature.',400)
+    else:require(u['level']>=5 and levels.get(u['rank'],-1)>=5,'Captain or higher is required to edit reports.',403)
     require(r['review_status'] in ('Corrections Required','Approved','Pending Review') and str(r['review_version'])==str(d.get('version')),'Report changed or is not awaiting corrections.',409)
     if r['kind']=='supervisor':require(pr.supervisor_allowed(u,levels),'Lieutenant or higher is required.',403)
     values=pr.validate(r['kind'],d,u,require)
     original=json.loads(r['fields'])
     for _,fs in pr.TEMPLATES[r['kind']][1]:
         for f in fs:
-            if len(f)>2 and f[2] in ('sign','sign-rank'):values[f[0]]=original.get(f[0],'')
-    require(any(v!=json.loads(r['fields']).get(k) for k,v in values.items() if not any(f[0]==k and len(f)>2 and f[2] in ('sign','sign-rank') for _,fs in pr.TEMPLATES[r['kind']][1] for f in fs)),'Make a correction before resubmitting.',400)
+            if len(f)>2 and f[2] in ('sign','sign-rank','sign-name'):values[f[0]]=original.get(f[0],'')
+    require(any(v!=json.loads(r['fields']).get(k) for k,v in values.items() if not any(f[0]==k and len(f)>2 and f[2] in ('sign','sign-rank','sign-name') for _,fs in pr.TEMPLATES[r['kind']][1] for f in fs)),'Make a correction before resubmitting.',400)
     note=text_value(d,'revision_note',2000,require)
     save_event(c,r,u,'Resubmitted',note,{},now)
     c.execute("UPDATE police_reports SET fields=?,review_status='Pending Review',review_version=review_version+1 WHERE id=?",(json.dumps(values,ensure_ascii=False),r['id']))

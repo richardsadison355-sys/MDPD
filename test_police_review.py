@@ -56,6 +56,30 @@ with tempfile.TemporaryDirectory() as tmp:
             assert result['review_status']=='Pending Review'
         print('Captain+ automatic approval, audit history and forged-rank denial passed.')
         assert 'initial narrative' in app.one(c,'SELECT snapshot FROM police_report_reviews WHERE report_id=? AND version=1',(rid,))['snapshot']
+        shift={'report_kind':'shift','badge_number':'B-100','date':'2026-12-07','time':'22:00','timezone':'Eastern (ET)','clock_out':'00:15','narrative':'Patrolled assigned area; completed handover.','shift_certify':'yes','officer_name':'forged','signed':'forged'}
+        deny(lambda:h.mutate(c,officer,'police-report-create',{**shift,'shift_certify':'no'},{}),400)
+        result=h.mutate(c,captain,'police-report-create',shift,{})
+        sid=int(result['report_number'].split('-')[1])
+        assert result['review_status']=='Pending Review'
+        def sr(actor):return h.mutate(c,actor,'police-report-read',{'id':sid},{})
+        def sa(actor,**kw):return h.mutate(c,actor,'police-report-review',{'id':sid,**kw},{})
+        assert sr(captain)['fields']['officer_name']=='reviewcaptain' and 'reviewcaptain' in sr(captain)['fields']['signed']
+        assert all(r['id']!=sid for r in h.state(c,lt,{'csrf':'test'})['police_review_queue'])
+        assert any(r['id']==sid for r in h.state(c,chief,{'csrf':'test'})['police_review_queue'])
+        deny(lambda:sr(lt),404)
+        deny(lambda:sa(lt,version='0',decision='approve',supervisor_certify='yes'),403)
+        deny(lambda:sa(captain,version='0',decision='approve',supervisor_certify='yes'),403)
+        deny(lambda:sa(chief,version='0',decision='approve'),400)
+        sa(chief,version='0',decision='return',review_note='Expand shift narrative')
+        deny(lambda:h.mutate(c,chief,'police-report-resubmit',{**shift,'id':sid,'version':'1','narrative':'Forged change'},{}),403)
+        h.mutate(c,captain,'police-report-resubmit',{**shift,'id':sid,'version':'1','narrative':'Expanded narrative and handover.'},{})
+        sa(chief,version='2',decision='approve',supervisor_certify='yes',actor_name='forged')
+        approved=sr(captain)
+        assert approved['review_status']=='Approved' and 'reviewchief' in approved['review_history'][0]['actor_name']
+        deny(lambda:h.mutate(c,captain,'police-report-resubmit',{**shift,'id':sid,'version':'3','narrative':'Changed after signing'},{}),409)
+        import police_report_pdf
+        assert police_report_pdf.build(approved).startswith(b'%PDF-')
+        print('Mandatory shift report: account signature, overnight shift, Captain+ queue, no auto approval, independent supervisor signature, corrections and PDF passed.')
     app.init()
     with app.db() as c: assert app.one(c,'SELECT review_status FROM police_reports WHERE id=?',(rid,))['review_status']=='Approved'
     print('Review tests passed: permissions, return, field notes, inbox, correction, resubmission, approval, history, stale versions and persistence.')
