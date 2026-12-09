@@ -28,3 +28,10 @@ p=Path('static/index.html');s=p.read_text();s=re.sub(r'/style\.css\?v=[^"\x27 ]+
 import json
 p=Path('static/manifest.webmanifest');m=json.loads(p.read_text());m.update(theme_color='#102b4d',background_color='#f3f6fa');p.write_text(json.dumps(m))
 p=Path('static/index.html');s=p.read_text();s=re.sub(r'(name="theme-color" content=")[^"]+(")',r'\g<1>#102b4d\g<2>',s);p.write_text(s)
+
+# One-time targeted update to the currently published roster, not account permissions.
+p=Path('app.py');s=p.read_text()
+assert s.count('        police_review.migrate(c)')==1
+s=s.replace('        police_review.migrate(c)','        police_review.migrate(c)\n        roster_revision.apply(c,now)')
+s=s.replace('import police_review\n','import police_review\nimport roster_revision\n',1)
+compile(s,'app.py','exec');p.write_text(s)
