@@ -66,4 +66,18 @@ with tempfile.TemporaryDirectory() as tmp:
     with app.db() as c:
         assert app.one(c,'SELECT count(*) n FROM discipline WHERE user_id=?',(officer['id'],))['n']==2
         assert app.active_strike(c,other['id'])
+    with app.db() as c:
+        commander=add(c,'testcommander','Commander' if 'Commander' in app.ROLE_LEVELS else 'Police Commander',app.ROLE_LEVELS.get('Commander',app.ROLE_LEVELS.get('Police Commander',5)))
+        sid=app.one(c,"SELECT id FROM discipline WHERE user_id=? AND kind='Strike'",(other['id'],))['id']
+        payload={'id':sid,'reason':'Command review cleared record','confirm':'yes'}
+        deny(lambda:h.mutate(c,captain,'discipline-remove',payload,{}),403)
+        deny(lambda:h.mutate(c,officer,'discipline-remove',payload,{}),403)
+        deny(lambda:h.mutate(c,commander,'discipline-remove',dict(payload,confirm=''),{}),400)
+        assert app.active_strike(c,other['id'])
+        h.mutate(c,commander,'discipline-remove',payload,{})
+        assert not app.active_strike(c,other['id'])
+        assert app.one(c,'SELECT id FROM discipline WHERE id=?',(sid,)) is None
+        deny(lambda:h.mutate(c,commander,'discipline-remove',payload,{}),404)
+        assert h.state(c,commander,{'csrf':'test'})['discipline_remove_allowed']
+        assert not h.state(c,captain,{'csrf':'test'})['discipline_remove_allowed']
     print('Discipline integration tests passed: access, validation, target strike, requester strike, review, direct rank update, privacy, persistence, expiration and purge.')
