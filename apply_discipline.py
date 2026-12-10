@@ -113,3 +113,31 @@ document.addEventListener('change',e=>{if(e.target.id==='discipline-filter')filt
 p.write_text(s)
 p=Path('static/style.css')
 p.write_text(p.read_text()+'\n#discipline-list [hidden]{display:none!important}\n')
+
+
+# Commander+ removal uses the same authority and rank checks as other command tools.
+p=Path('app.py');s=p.read_text()
+s=replace(s,"        if a=='discipline-create':",'''        if a=='discipline-remove':
+            require(audit_purge.allowed(dict(u),ROLE_LEVELS),'Police Commander+ required.',403)
+            record=one(c,'SELECT id,user_id,kind FROM discipline WHERE id=? AND expires>?',(integer(d,'id'),int(time.time())))
+            require(record is not None,'Disciplinary record not found or already expired.',404)
+            t=target(c,record['user_id'])
+            require(t['id']!=u['id'] and can_manage(u,t),'Member is outside your disciplinary authority.',403)
+            reason=val(d,'reason',1000)
+            require(d.get('confirm')=='yes','Confirm removal of this disciplinary record.',400)
+            c.execute('DELETE FROM discipline WHERE id=?',(record['id'],))
+            audit(c,u,'Disciplinary record removed',f"DISC-{record['id']} | {record['kind']} | member {t['id']} ({t['username']}) | Reason: {reason}")
+            return
+        if a=='discipline-create':''')
+s=replace(s,"        out['my_discipline']=discipline_records(c,u['id'])","        out['discipline_remove_allowed']=audit_purge.allowed(dict(u),ROLE_LEVELS)\n        out['my_discipline']=discipline_records(c,u['id'])")
+p.write_text(s)
+p=Path('static/app.js');s=p.read_text()
+s=replace(s,"case 'discipline-new':{",'''case 'discipline-remove-open':{
+ if(!S.discipline_remove_allowed)return;
+ const record=(S.discipline||[]).find(x=>String(x.id)===String(id));
+ if(!record)return;
+ modal('Remove disciplinary record','discipline-remove','<p class="notice">Remove DISC-'+esc(record.id)+' · '+esc(record.kind)+' for '+esc(record.member_name||record.member_fivem)+'. This removes the record from the member’s files and leaves a command audit entry.</p>'+area('reason','Reason for removal','','required maxlength="1000"')+'<label><input type="checkbox" name="confirm" value="yes" required> I authorize removal of this disciplinary record.</label>',record.id,'Remove record','If this is the final active strike, the strike-based promotion restriction will be lifted. Other requirements remain in effect.');return;
+}
+case 'discipline-new':{''')
+s=replace(s,"+esc(datefmt(x.expires*1000))+'</p></article>'","+esc(datefmt(x.expires*1000))+'</p>'+(!personal&&S.discipline_remove_allowed?'<div class=\"actions\">'+btn('Remove record','discipline-remove-open',x.id,'danger')+'</div>':'')+'</article>'")
+p.write_text(s)
