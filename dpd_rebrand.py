@@ -58,6 +58,8 @@ for p in root.rglob('*'):
             im.save(p)
         except (OSError,ValueError):raise
 badge.save(root/'mdpd-official-logo.png')
+badge.save(root/'dpd-badge-approved.png')
+badge.save(root/'mdpd-reference-badge.webp',format='WEBP')
 banner.save(root/'mdpd-homepage-banner.jpg')
 # Replace embedded legacy artwork as well as named static assets.
 import base64,io
@@ -88,7 +90,7 @@ for p in root.rglob('*'):
         s=re.sub(r'(?i)(x-)dpd(?=-|[\x27\x22])',lambda m:m.group(1)+('MDPD' if m.group(0)[-3:].isupper() else 'mdpd'),s)
         s=re.sub(r'data:image/(png|jpeg|jpg|webp|x-icon);base64,([A-Za-z0-9+/=]{100,})',embedded,s)
         s=re.sub(r'(/mdpd-[A-Za-z0-9_-]+\\.(?:png|jpg|webp|ico))(?:\\?v=[A-Za-z0-9_-]+)?',r'\g<1>?v=dpd2',s)
-        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210-approved',s)
+        if p.name=='index.html':s=re.sub(r'(/(?:app\.js|style\.css)\?v=)[^"\x27 ]+',r'\g<1>dpd-badge-20261210-2',s)
         p.write_text(s)
 for p in Path('.').glob('*.py'):
     if p.name.startswith(('apply_','test_')) or p.name in ('dpd_rebrand.py','discord_auth.py','mdpd_discord.py'):continue
@@ -327,4 +329,40 @@ with (root/'style.css').open('a') as f:
 .dpd-home-theme .dpd-welcome{display:none!important}
 @media(max-width:1100px){.dpd-home-theme .landing-header-brand{border:0;padding-right:0}.dpd-home-theme .landing-nav-wrap{flex-basis:100%}.dpd-home-theme .landing-nav{justify-content:flex-start;flex-wrap:wrap}}
 @media(max-width:560px){.dpd-home-theme .landing-quicklinks{padding:12px}.dpd-home-panels{padding:12px}.dpd-home-theme .landing-nav a{padding:8px;font-size:12px}}
+""")
+
+# Use a dedicated versioned route for the approved Dallas emblem, independent of older uploaded artwork.
+p=Path('app.py');src=p.read_text()
+anchor="        if website_release_notice.marker(self,method,path): return"
+assert src.count(anchor)==1
+src=src.replace(anchor,'''        if method=='GET' and path=='/dpd-badge-approved.png':
+            raw=(ROOT/'static'/'dpd-badge-approved.png').read_bytes()
+            self.send_response(200);self.send_header('Content-Type','image/png');self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-cache');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(raw);return
+'''+anchor)
+p.write_text(src)
+for p in (root/'app.js',root/'style.css',root/'index.html',root/'manifest.webmanifest'):
+    if not p.exists():continue
+    src=p.read_text()
+    src=re.sub(r'/(?:mdpd-official-logo\.png|mdpd-reference-badge\.webp)(?:\?v=[A-Za-z0-9_-]+)?','/dpd-badge-approved.png?v=20261210-2',src)
+    if p.name=='index.html':
+        src=re.sub(r'/(app\.js|style\.css)(?:\?v=[^"\'\s<>]+)?',r'/\1?v=dpd-badge-20261210-2',src)
+        src=re.sub(r'/(?:mdpd-app-icon-\d+\.png|mdpd-favicon\.ico)(?:\?v=[A-Za-z0-9_-]+)?','/dpd-badge-approved.png?v=20261210-2',src)
+    p.write_text(src)
+with (root/'app.js').open('a') as f:
+    f.write(r"""
+function dpdEnsureApprovedBadge(){
+ const src='/dpd-badge-approved.png?v=20261210-2';
+ const selectors='.brand-image,.landing-masthead-badge,.landing-header-brand img,.login-brand-top img,.sidebar .brand img,.pubnav .brand img,.topbar .brand img';
+ for(const el of document.querySelectorAll(selectors)){
+  if(el.tagName==='IMG'){
+   if(el.getAttribute('src')!==src){el.removeAttribute('srcset');el.setAttribute('src',src);el.alt='Dallas Police Department – Atlantic Coast Roleplay';}
+  }else if(el.tagName==='SVG'){
+   const img=document.createElement('img');img.className='brand-image';img.src=src;img.alt='Dallas Police Department – Atlantic Coast Roleplay';el.replaceWith(img);
+  }
+ }
+}
+if(typeof document!=='undefined'){
+ const start=()=>{dpdEnsureApprovedBadge();new MutationObserver(dpdEnsureApprovedBadge).observe(document.body,{childList:true,subtree:true});};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+}
 """)
