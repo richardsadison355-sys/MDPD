@@ -18,6 +18,24 @@ for i in range(0,2048,160):
     h=80+(i*17)%240;b.rectangle((i,682-h,i+110,682),fill='#1c385b')
 b.line((0,640,2048,640),fill=gold,width=8)
 banner.paste(badge.resize((480,480)),(1450,90),badge.resize((480,480)))
+# New fallback hero artwork, used until an owner uploads a custom banner.
+b=ImageDraw.Draw(banner)
+b.rectangle((0,0,2048,682),fill='#07152e')
+for i in range(0,2048,110):
+    h=100+(i*13)%300
+    b.rectangle((i,682-h,i+85,682),fill='#142b50')
+    for x in range(i+12,i+75,19):
+        for y in range(690-h,650,25):
+            if (x+y)%3:b.rectangle((x,y,x+6,y+9),fill='#8297b4')
+b.rectangle((0,540,2048,682),fill='#08172f')
+b.line((0,535,2048,535),fill='#b9c8df',width=3)
+b.line((0,539,1024,539),fill='#306dff',width=5)
+b.line((1024,539,2048,539),fill='#d52e43',width=5)
+mark=badge.resize((440,440));banner.paste(mark,(80,55),mark)
+b.text((570,115),'DALLAS',font=font(148),fill='white')
+b.text((580,285),'POLICE DEPARTMENT',font=font(65),fill='#dce5f3')
+b.text((585,390),'ATLANTIC COAST ROLEPLAY',font=font(37),fill='#b9c8df')
+b.text((1024,610),'SERVICE  /  INTEGRITY  /  PROFESSIONALISM  /  ACCOUNTABILITY',font=font(35),fill='white',anchor='mm')
 for p in root.rglob('*'):
     if not p.is_file():continue
     if p.suffix.lower() in ('.png','.jpg','.jpeg','.webp','.ico') and re.search(r'logo|badge|seal|brand|banner|favicon|icon|mdpd',p.stem,re.I):
@@ -61,7 +79,7 @@ for p in root.rglob('*'):
         s=re.sub(r'(?i)(x-)dpd(?=-|[\x27\x22])',lambda m:m.group(1)+('MDPD' if m.group(0)[-3:].isupper() else 'mdpd'),s)
         s=re.sub(r'data:image/(png|jpeg|jpg|webp|x-icon);base64,([A-Za-z0-9+/=]{100,})',embedded,s)
         s=re.sub(r'(/mdpd-[A-Za-z0-9_-]+\\.(?:png|jpg|webp|ico))(?:\\?v=[A-Za-z0-9_-]+)?',r'\g<1>?v=dpd2',s)
-        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210g',s)
+        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210h',s)
         p.write_text(s)
 for p in Path('.').glob('*.py'):
     if p.name.startswith(('apply_','test_')) or p.name in ('dpd_rebrand.py','discord_auth.py','mdpd_discord.py'):continue
@@ -237,4 +255,36 @@ with (root/'style.css').open('a') as f:
 .landing-login-route .landing-login-content .landing-auth{box-shadow:none!important;border:0!important;background:white!important}
 .landing-login-route .landing-login-back{color:#102747!important}
 @media(max-width:760px){.landing-public.landing-login-route .landing-login-shell{grid-template-columns:1fr;margin:12px}.landing-login-route .landing-login-brand{min-height:260px;padding:24px!important}.landing-login-route .landing-login-content{padding:24px!important}}
+""")
+
+with (root/'app.js').open('a') as f:
+    f.write(r"""
+function dpdPublicRefresh(){
+ const page=document.querySelector('.dpd-home-theme'),content=page?.querySelector('.landing-leadership');
+ if(!content||content.dataset.refresh)return;
+ content.dataset.refresh='1';
+ const quick=content.querySelector('.landing-quicklinks');
+ if(quick){
+ const heading=document.createElement('section');heading.className='dpd-welcome';heading.innerHTML='<small>ATLANTIC COAST ROLEPLAY · DALLAS POLICE</small><h1>Serve with purpose.</h1><p>Explore our department, meet our leadership and begin your roleplay career.</p><a href="/api/mdpd-apply">Apply to DPD</a> <a href="/api/mdpd-contact">Contact support</a>';quick.before(heading);
+ quick.innerHTML=[['01','DPD Application','Begin your departmental application','/api/mdpd-apply'],['02','Department Leadership','Meet the command staff','/#executive-staff'],['03','Specialized Divisions','Explore departmental opportunities','/#mdpd-divisions'],['04','Support Center','Get assistance or check your messages','/api/mdpd-contact']].map(x=>'<a href="'+x[3]+'"><i>'+x[0]+'</i><span><strong>'+x[1]+'</strong><small>'+x[2]+'</small></span><b>›</b></a>').join('');
+ }
+ const features=content.querySelector('.landing-features');if(features)features.hidden=true;
+ const values=content.querySelector('.landing-values');if(values)values.hidden=true;
+}
+if(typeof document!=='undefined'){
+ const start=()=>{dpdPublicRefresh();new MutationObserver(dpdPublicRefresh).observe(document.body,{childList:true,subtree:true})};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+}
+""")
+with (root/'style.css').open('a') as f:
+    f.write("""
+.dpd-welcome{padding:36px 24px 20px;text-align:center;background:#fff;border-bottom:1px solid #dce4ef}
+.dpd-welcome small{letter-spacing:2px;color:#52647e;font-weight:700}
+.dpd-welcome h1{font-size:clamp(30px,5vw,48px);color:#081b3b;margin:12px 0}
+.dpd-welcome p{color:#52647e;margin:0 0 22px}
+.dpd-welcome a{display:inline-block;padding:12px 20px;background:#102747;color:white!important;border-radius:7px;text-decoration:none;margin:4px}
+.dpd-welcome a:last-child{background:#e9eef6;color:#102747!important}
+.dpd-home-theme .landing-leadership [hidden]{display:none!important}
+.dpd-home-theme .landing-about,.dpd-home-theme .landing-executive,.dpd-home-theme .landing-divisions,.dpd-home-theme .landing-contact{background:#fff!important;border:1px solid #dce4ef;border-radius:12px;margin:20px auto;padding:28px}
+.dpd-home-theme .landing-quicklinks i{font-size:22px;color:#c7d5ec}
 """)
