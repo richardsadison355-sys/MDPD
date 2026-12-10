@@ -61,7 +61,7 @@ for p in root.rglob('*'):
         s=re.sub(r'(?i)(x-)dpd(?=-|[\x27\x22])',lambda m:m.group(1)+('MDPD' if m.group(0)[-3:].isupper() else 'mdpd'),s)
         s=re.sub(r'data:image/(png|jpeg|jpg|webp|x-icon);base64,([A-Za-z0-9+/=]{100,})',embedded,s)
         s=re.sub(r'(/mdpd-[A-Za-z0-9_-]+\\.(?:png|jpg|webp|ico))(?:\\?v=[A-Za-z0-9_-]+)?',r'\g<1>?v=dpd2',s)
-        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210f',s)
+        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210g',s)
         p.write_text(s)
 for p in Path('.').glob('*.py'):
     if p.name.startswith(('apply_','test_')) or p.name in ('dpd_rebrand.py','discord_auth.py','mdpd_discord.py'):continue
@@ -179,9 +179,9 @@ function dpdHomepage(){
  const brand=header.querySelector('.landing-header-brand');
  if(brand)brand.innerHTML='<img src="/mdpd-reference-badge.webp" alt="Dallas Police roleplay badge"><span><strong>DALLAS<br>POLICE DEPARTMENT</strong><small>PERSONNEL PORTAL</small></span>';
  const nav=header.querySelector('.landing-nav');
- if(nav)nav.innerHTML='<a href="/#mdpd-home">⌂ Home</a><a href="/?view=login">▤ Forms</a><a href="/?view=login">▱ Documents</a><a href="/?view=login">♟ Roster</a><a href="/?view=login">◇ Training</a><a href="/#mdpd-divisions">⬡ Divisions</a><a href="/api/mdpd-contact">Support</a><a href="/?view=login" data-landing-login>Sign in</a>';
+ if(nav)nav.innerHTML='<a href="/#mdpd-home">Home</a><a href="/#about-mdpd">About DPD</a><a href="/#executive-staff">Command Staff</a><a href="/#mdpd-divisions">Divisions</a><a href="/api/mdpd-apply">DPD Application</a><a href="/api/mdpd-contact">Support</a><a href="/?view=login" data-landing-login>Personnel Sign In</a>';
  const quick=content.querySelector('.landing-quicklinks');
- if(quick)quick.innerHTML=[['▤','Submit a Report','File operational reports and documentation','/?view=login'],['◇','Training Center','Access training, records and certifications','/?view=login'],['♟','Department Roster','View personnel and assignments','/?view=login'],['◉','Support Center','Create or manage a support ticket','/api/mdpd-contact']].map(x=>'<a href="'+x[3]+'"><i aria-hidden="true">'+x[0]+'</i><span><strong>'+x[1]+'</strong><small>'+x[2]+'</small></span><b>›</b></a>').join('');
+ if(quick)quick.innerHTML=[['▤','DPD Application','Apply to join our roleplay department','/api/mdpd-apply'],['◇','About DPD','Learn about our department','/#about-mdpd'],['♟','Command Staff','Meet departmental leadership','/#executive-staff'],['◉','Support Center','Create or manage a support ticket','/api/mdpd-contact']].map(x=>'<a href="'+x[3]+'"><i aria-hidden="true">'+x[0]+'</i><span><strong>'+x[1]+'</strong><small>'+x[2]+'</small></span><b>›</b></a>').join('');
  const panels=document.createElement('section');panels.className='dpd-home-panels';panels.innerHTML='<article><h2>Office of the Command Staff</h2><div><img src="/mdpd-official-logo.png" alt=""><span><strong>Welcome to the Dallas Police Department Personnel Portal</strong><p>Manage reports, training, divisions, forms and departmental resources for Atlantic Coast Roleplay.</p></span></div></article><article><h2>Department Announcements</h2><div><span><strong>DPD Personnel Portal</strong><p>Sign in to view current departmental announcements and operational updates.</p><a href="/?view=login">Open personnel portal</a></span></div></article>';
  if(quick)quick.after(panels);
  const banner=hero.querySelector('.mdpd-home-banner');if(banner)banner.src='/mdpd-homepage-banner.jpg?v=dpd-home-5';
