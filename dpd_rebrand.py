@@ -421,3 +421,35 @@ with (root/'style.css').open('a') as f:
 .hotrp-community-feature img{display:block;width:100%;height:auto;object-fit:contain}
 @media(max-width:560px){.hotrp-community-feature{margin:0 12px 16px}}
 """)
+
+# Finalize the community name on all public and personnel-facing screens.
+def hotrp_display_name(value):
+    return re.sub(r'\bAtlantic\s+Coast\s+(?:Role\s*play|RP)\b',lambda m:'HEART OF TEXAS ROLEPLAY' if m.group(0).isupper() else 'Heart of Texas Roleplay',value,flags=re.I)
+for p in Path('.').glob('*.py'):
+    if p.name=='dpd_rebrand.py' or p.name.startswith(('apply_','test_','build_')):continue
+    original=p.read_text()
+    updated=hotrp_display_name(original)
+    if updated!=original:p.write_text(updated)
+p=root/'index.html'
+src=hotrp_display_name(p.read_text())
+src=re.sub(r'/(app\.js|style\.css)(?:\?v=[^"\x27\s<>]+)?',r'/\1?v=hotrp-name-20261210-2',src)
+p.write_text(src)
+with (root/'app.js').open('a') as f:
+    f.write(r"""
+function hotrpDisplayName(s){
+ return String(s).replace(/\bAtlantic\s+Coast\s+(?:Role\s*play|RP)\b/gi,m=>m===m.toUpperCase()?'HEART OF TEXAS ROLEPLAY':'Heart of Texas Roleplay').replace(/\bACRP\b/g,'HOTRP');
+}
+function hotrpFinishName(){
+ const title=hotrpDisplayName(document.title);if(title!==document.title)document.title=title;
+ const appRoot=document.querySelector('#app')||document.body;
+ const walker=document.createTreeWalker(appRoot,NodeFilter.SHOW_TEXT,{acceptNode(node){return node.parentElement?.closest('script,style,textarea,input,pre,code,[contenteditable]')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;}});
+ let node;while(node=walker.nextNode()){const next=hotrpDisplayName(node.nodeValue);if(next!==node.nodeValue)node.nodeValue=next;}
+ for(const el of appRoot.querySelectorAll('[alt],[title],[aria-label]')){
+  for(const a of ['alt','title','aria-label'])if(el.hasAttribute(a)){const old=el.getAttribute(a),next=hotrpDisplayName(old);if(next!==old)el.setAttribute(a,next);}
+ }
+}
+if(typeof document!=='undefined'){
+ const start=()=>{hotrpFinishName();new MutationObserver(hotrpFinishName).observe(document.body,{childList:true,subtree:true,characterData:true});};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+}
+""")
