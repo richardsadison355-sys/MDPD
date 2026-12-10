@@ -61,7 +61,7 @@ for p in root.rglob('*'):
         s=re.sub(r'(?i)(x-)dpd(?=-|[\x27\x22])',lambda m:m.group(1)+('MDPD' if m.group(0)[-3:].isupper() else 'mdpd'),s)
         s=re.sub(r'data:image/(png|jpeg|jpg|webp|x-icon);base64,([A-Za-z0-9+/=]{100,})',embedded,s)
         s=re.sub(r'(/mdpd-[A-Za-z0-9_-]+\\.(?:png|jpg|webp|ico))(?:\\?v=[A-Za-z0-9_-]+)?',r'\g<1>?v=dpd2',s)
-        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210e',s)
+        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210f',s)
         p.write_text(s)
 for p in Path('.').glob('*.py'):
     if p.name.startswith(('apply_','test_')) or p.name in ('dpd_rebrand.py','discord_auth.py','mdpd_discord.py'):continue
@@ -220,4 +220,21 @@ with (root/'style.css').open('a') as f:
 .dpd-home-panels p{margin:8px 0;font-size:14px}
 @media(max-width:1000px){.dpd-home-theme .landing-quicklinks{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.dpd-home-theme .landing-quicklinks,.dpd-home-panels{grid-template-columns:1fr;padding:12px}.dpd-home-theme .pubnav{padding:10px!important}}
+""")
+
+with (root/'style.css').open('a') as f:
+    f.write("""
+.landing-public.landing-login-route .landing-login-shell{max-width:1180px;margin:36px auto;display:grid;grid-template-columns:1fr 1fr;border-radius:16px;overflow:hidden;box-shadow:0 18px 60px #071b3c30;background:white}
+.landing-login-route .landing-login-brand{background:linear-gradient(180deg,#07162d66,#07162df5),url('/mdpd-homepage-banner.jpg?v=dpd-login-6') center top/auto 100% no-repeat!important;color:white!important;padding:36px!important;min-height:540px}
+.landing-login-route .login-brand-top img{width:90px;height:108px;object-fit:contain}
+.landing-login-route .landing-login-brand h2{color:white!important;font-size:clamp(28px,4vw,48px);font-style:italic;line-height:1.1}
+.landing-login-route .login-brand-rule{background:linear-gradient(90deg,#367bff,#fff,#dc253b)!important;height:4px}
+.landing-login-route .landing-login-content{background:white!important;color:#102747!important;padding:40px!important}
+.landing-login-route .landing-login-content h2,.landing-login-route .landing-login-content label{color:#102747!important}
+.landing-login-route .landing-login-content input{background:#f7f9fc!important;color:#102747!important;border:1px solid #c5d0df!important;border-radius:8px;min-height:46px}
+.landing-login-route .landing-login-content .primary{background:#0b2248!important;color:white!important;border-radius:8px;min-height:46px}
+.landing-login-route .landing-login-content .discord-button{background:#344e82!important;color:white!important}
+.landing-login-route .landing-login-content .landing-auth{box-shadow:none!important;border:0!important;background:white!important}
+.landing-login-route .landing-login-back{color:#102747!important}
+@media(max-width:760px){.landing-public.landing-login-route .landing-login-shell{grid-template-columns:1fr;margin:12px}.landing-login-route .landing-login-brand{min-height:260px;padding:24px!important}.landing-login-route .landing-login-content{padding:24px!important}}
 """)
