@@ -453,3 +453,133 @@ if(typeof document!=='undefined'){
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 }
 """)
+
+
+# DPD document templates: preserve permissions, filenames used by routes, and original policy content.
+for filename in ('police_report_pdf.py','division_access_docs.py','mdpd_branding.py'):
+    p=Path(filename)
+    if not p.exists():continue
+    src=p.read_text()
+    src=re.sub(r'\bMDPD\b(?![-_])','DPD',src)
+    src=re.sub(r'\bACRP\b','HOTRP',src)
+    src=src.replace('mdpd-official-logo.png','dpd-badge-approved.png')
+    if filename=='police_report_pdf.py':
+        src=src.replace('filename="MDPD-RP-','filename="DPD-RP-')
+    if filename=='division_access_docs.py':
+        src=src.replace('#103b2b','#102b4d').replace('#d4af52','#a9bdd5').replace('#23382d','#14243b')
+    p.write_text(src)
+# Change only the visible filename, not the paths to the existing SOPs.
+p=Path('app.py');src=p.read_text()
+src=re.sub(r'(filename=")MDPD-',r'\1DPD-',src)
+p.write_text(src)
+
+import fitz,subprocess
+from collections import Counter
+def dpd_document_name(value):
+    value=re.sub(r'\bMiami[\s-]+Dade\s+Police\s+Department\b','Dallas Police Department',value,flags=re.I)
+    value=re.sub(r'\bMiami[\s-]+Dade\b','Dallas',value,flags=re.I)
+    value=re.sub(r'\bAtlantic\s+Coast\s+(?:Roleplay|RP)\b','Heart of Texas Roleplay',value,flags=re.I)
+    value=re.sub(r'\bMDPD\b','DPD',value)
+    return re.sub(r'\bACRP\b','HOTRP',value)
+def branded_policy(raw,label):
+    with fitz.open(stream=raw,filetype='pdf') as doc:
+        assert 1<=len(doc)<=100 and not doc.is_encrypted
+        # Never modify digitally signed originals.
+        for page in doc:
+            if any(w.field_type==fitz.PDF_WIDGET_TYPE_SIGNATURE for w in (page.widgets() or [])):
+                raise ValueError('Digitally signed policy')
+        with fitz.open() as out:
+            for page in doc:
+                assert page.rotation==0
+                def spans(pg):
+                    return [x for b in pg.get_text('dict')['blocks'] for l in b.get('lines',[]) for x in l['spans'] if x['text'].strip()]
+                before=spans(page)
+                assert before,'Scanned policy requires manual review'
+                expected=Counter(t for x in before for t in dpd_document_name(x['text']).split())
+                changes=[]
+                for x in before:
+                    value=dpd_document_name(x['text'])
+                    if value!=x['text']:
+                        if x['text'].isupper():value=value.upper()
+                        # Use exact case consistently in verification.
+                        if x['text'].isupper():expected.subtract(dpd_document_name(x['text']).split());expected.update(value.split())
+                        rect=fitz.Rect(x['bbox'])
+                        page.add_redact_annot(rect,fill=False,cross_out=False)
+                        changes.append((x,value))
+                if changes:
+                    page.apply_redactions(images=0,graphics=0,text=0)
+                    for x,value in changes:
+                        rgb=x['color'];color=tuple(((rgb>>shift)&255)/255 for shift in (16,8,0))
+                        font='hebo' if x.get('flags',0)&16 else 'helv'
+                        size=min(x['size'],(x['bbox'][2]-x['bbox'][0]+.5)/max(fitz.get_text_length(value,fontname=font,fontsize=1),1))
+                        assert size>=4,'Brand text too long for source layout'
+                        page.insert_text(x['origin'],value,fontname=font,fontsize=size,color=color)
+                actual=Counter(t for x in spans(page) for t in x['text'].split())
+                assert +expected==actual,'Policy text verification failed'
+                w,h=page.rect.width,page.rect.height
+                target=out.new_page(width=w,height=h+82)
+                target.show_pdf_page(fitz.Rect(0,82,w,h+82),doc,page.number)
+                target.draw_rect(fitz.Rect(0,0,w,78),color=None,fill=(.035,.10,.22))
+                target.draw_rect(fitz.Rect(0,78,w,82),color=None,fill=(.72,.79,.88))
+                target.insert_image(fitz.Rect(18,8,74,70),filename=str(root/'dpd-badge-approved.png'),keep_proportion=True)
+                target.insert_text((88,26),'DALLAS POLICE DEPARTMENT',fontname='hebo',fontsize=min(16,(w-104)/max(fitz.get_text_length('DALLAS POLICE DEPARTMENT',fontname='hebo',fontsize=1),1)),color=(1,1,1))
+                target.insert_text((88,44),label.upper(),fontname='hebo',fontsize=min(10,(w-104)/max(fitz.get_text_length(label.upper(),fontname='hebo',fontsize=1),1)),color=(.86,.91,.98))
+                target.insert_text((88,61),'HEART OF TEXAS ROLEPLAY | OFFICE OF COMMAND STAFF',fontname='helv',fontsize=min(8,(w-104)/max(fitz.get_text_length('HEART OF TEXAS ROLEPLAY | OFFICE OF COMMAND STAFF',fontname='helv',fontsize=1),1)),color=(.80,.86,.94))
+            out.set_metadata({'title':'Dallas Police Department | '+label,'author':'Heart of Texas Roleplay'})
+            return out.tobytes(garbage=4,deflate=True)
+policy=Path('policy')
+if policy.is_dir():
+    for p in policy.rglob('*.pdf'):
+        if not re.search(r'sop|handbook|manual|training|policy|procedure',p.stem,re.I):continue
+        label=('Radio Standard Operating Procedures' if 'radio' in p.stem.lower() else 'Field Training Standard Operating Procedures' if 'training' in p.stem.lower() else 'Standard Operating Procedures')
+        try:
+            revised=branded_policy(p.read_bytes(),label)
+            # Stage first, then replace original build artifact only after verification.
+            tmp=p.with_suffix('.new.pdf');tmp.write_bytes(revised);tmp.replace(p)
+            previews=policy/('radio_pages' if 'radio' in p.stem.lower() else 'training_pages') if p.name in ('MDPD-Radio-SOP.pdf','MDPD-Training-SOP.pdf') else None
+            if previews and previews.is_dir():
+                with fitz.open(stream=revised,filetype='pdf') as pdf:
+                    for i,page in enumerate(pdf,1):
+                        pix=page.get_pixmap(matrix=fitz.Matrix(1450/max(page.rect.width,page.rect.height),1450/max(page.rect.width,page.rect.height)),alpha=False)
+                        pix.save(str(previews/f'{i}.png'))
+            print('[DPD] Rebranded policy document: '+p.name,flush=True)
+        except Exception as e:
+            print('[DPD] Policy retained for manual review: '+p.name+' ('+str(e)+')',flush=True)
+
+# Forms, step-by-step wizards, and SOP reader headers share one approved emblem.
+with (root/'app.js').open('a') as f:
+    f.write(r"""
+function dpdDocumentMastheads(){
+ const src='/dpd-badge-approved.png?v=documents-20261210';
+ for(const head of document.querySelectorAll('.mdpd-form-masthead,.ride-wizard-header,.ride-dashboard-head,.manual-loa-header,.fto-wizard-header,.recruitment-banner')){
+  if(head.dataset.dpdDocumentBrand==='yes')continue;
+  head.dataset.dpdDocumentBrand='yes';
+  let img=head.querySelector('img');
+  if(!img){img=document.createElement('img');head.prepend(img);}
+  img.src=src;img.alt='Dallas Police Department badge';
+  if(!head.querySelector('.dpd-document-name')&&!head.textContent.includes('Dallas Police Department')){
+   const label=document.createElement('div');label.className='dpd-document-name';
+   label.innerHTML='<strong>Dallas Police Department</strong><small>HEART OF TEXAS ROLEPLAY · OFFICE OF COMMAND STAFF</small>';head.append(label);
+  }
+ }
+ for(const reader of document.querySelectorAll('.sop-reader')){
+  if(reader.querySelector('.dpd-sop-masthead')||reader.closest('.roster-reader'))continue;
+  const head=document.createElement('div');head.className='mdpd-form-masthead dpd-sop-masthead';
+  head.innerHTML='<img src="'+src+'" alt="Dallas Police Department badge"><div><small>HEART OF TEXAS ROLEPLAY · OFFICE OF COMMAND STAFF</small><strong>Dallas Police Department</strong><span class="mdpd-form-label">Standard Operating Procedures · Roleplay reference</span></div>';
+  reader.prepend(head);
+ }
+}
+if(typeof document!=='undefined'){
+ const start=()=>{dpdDocumentMastheads();new MutationObserver(dpdDocumentMastheads).observe(document.body,{childList:true,subtree:true});};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+}
+""")
+with (root/'style.css').open('a') as f:
+    f.write("""
+.mdpd-form-masthead,.ride-wizard-header,.manual-loa-header,.fto-wizard-header,.recruitment-banner{background:linear-gradient(115deg,#07152c,#163963)!important;color:#fff!important;border-bottom:4px solid #a9bdd5!important}
+.mdpd-form-masthead strong,.mdpd-form-masthead small,.mdpd-form-masthead .mdpd-form-label,.dpd-document-name strong,.dpd-document-name small{color:#fff!important}
+.dpd-document-name strong,.dpd-document-name small{display:block}
+.mdpd-form-masthead img,.dpd-sop-masthead img,.ride-wizard-header img,.manual-loa-header img,.fto-wizard-header img,.recruitment-banner img{width:64px;height:76px;object-fit:contain;background:transparent!important}
+.dpd-document-name small{font-size:10px;letter-spacing:.04em}
+""")
+p=root/'index.html';src=p.read_text();src=re.sub(r'/(app\.js|style\.css)(?:\?v=[^"\x27\s<>]+)?',r'/\1?v=dpd-documents-20261210',src);p.write_text(src)
