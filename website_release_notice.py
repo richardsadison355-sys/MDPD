@@ -4,6 +4,10 @@ from urllib.request import urlopen,Request
 import discord_auth
 CHANNEL='1579030847477121064'
 PORTAL='https://mdpd-production.up.railway.app'
+DPD_BADGE=PORTAL+'/dpd-badge-approved.png?v=dpd-release-20261210'
+RELEASE_TITLE='DPD | Website/bot update'
+RELEASE_COLOR=0xED4245
+RELEASE_FOOTER='Heart of Texas Roleplay • Office of Command Staff • '
 INITIAL='2026-12-06-release-notices'
 NOTES=[
 ('Division recruitment','Officer+ personnel can view all five divisions and apply inside each division. Written applications use two steps, study guides, answer elimination and 20-question forward-only quizzes. Progress is saved; command reviews applications and an approved application unlocks divisional resources.'),
@@ -48,7 +52,7 @@ def release_sections(message):
 
 def payload(r,initial):
     sections=NOTES if initial else release_sections(os.environ.get('RAILWAY_GIT_COMMIT_MESSAGE','').strip())
-    intro='**OFFICE OF COMMAND STAFF**\nThe latest personnel portal update is live. Please review the changes before your next shift.'
+    intro='**OFFICE OF COMMAND STAFF**\nThe latest Dallas Police Department website/bot update is live. Please review the changes before your next shift.'
     blocks=[]
     for i,(heading,detail) in enumerate(sections,1):
         block=f'**{i:02d} | {heading}**\n{detail}'
@@ -56,8 +60,8 @@ def payload(r,initial):
             blocks.append('*Additional changes are available in the release documentation.*')
             break
         blocks.append(block)
-    description=intro+'\n\n━━━━━━━━━━━━━━━━━━\n\n'+'\n\n\u200b\n'.join(blocks)+'\n\n━━━━━━━━━━━━━━━━━━\n\n**PERSONNEL PORTAL**\n[Open the MDPD website]('+PORTAL+')'
-    return {'content':'','allowed_mentions':{'parse':[]},'nonce':hashlib.sha256(r['sha'].encode()).hexdigest()[:24],'enforce_nonce':True,'embeds':[{'title':'MDPD | December 5–6, 2026 Release' if initial else 'MDPD | Website Update','description':description,'color':0x174A35,'footer':{'text':'Atlantic Coast RP • Office of Command Staff • '+r['sha'][:10]}}],'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Open MDPD Portal','url':PORTAL}]}]}
+    description=intro+'\n\n━━━━━━━━━━━━━━━━━━\n\n'+'\n\n\u200b\n'.join(blocks)+'\n\n━━━━━━━━━━━━━━━━━━\n\n**PERSONNEL PORTAL**\n[Open the DPD website]('+PORTAL+')'
+    return {'content':'','allowed_mentions':{'parse':[]},'nonce':hashlib.sha256(r['sha'].encode()).hexdigest()[:24],'enforce_nonce':True,'embeds':[{'title':RELEASE_TITLE,'description':description,'color':RELEASE_COLOR,'thumbnail':{'url':DPD_BADGE},'footer':{'text':RELEASE_FOOTER+r['sha'][:10]}}],'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Open DPD Portal','url':PORTAL}]}]}
 def deliver(db,r,now):
     with db() as c:
         init(c)
@@ -71,9 +75,9 @@ def deliver(db,r,now):
     if str(channel.get('guild_id'))!=discord_auth.config()['GUILD_ID'] or channel.get('type') not in (0,5):raise discord_auth.DiscordError('Announcement channel mismatch')
     # Recover from an interrupted send by looking for the exact release footer.
     messages=discord_auth.bot('/channels/'+CHANNEL+'/messages?limit=50')
-    footer='Atlantic Coast RP • Office of Command Staff • '+r['sha'][:10]
+    footers={RELEASE_FOOTER+r['sha'][:10],'Atlantic Coast RP • Office of Command Staff • '+r['sha'][:10]}
     bot_id=discord_auth.bot('/users/@me').get('id')
-    receipt=next((m for m in messages if m.get('author',{}).get('id')==bot_id and any(e.get('footer',{}).get('text')==footer for e in m.get('embeds',[]))),None)
+    receipt=next((m for m in messages if m.get('author',{}).get('id')==bot_id and any(e.get('footer',{}).get('text') in footers for e in m.get('embeds',[]))),None)
     if receipt is None:receipt=discord_auth.bot('/channels/'+CHANNEL+'/messages',method='POST',data=payload(r,initial))
     if not discord_auth.snow(receipt.get('id')):return False
     with db() as c:c.execute('UPDATE website_release_announcements SET message_id=? WHERE sha=?',(receipt['id'],r['sha']))
