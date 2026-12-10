@@ -61,7 +61,7 @@ for p in root.rglob('*'):
         s=re.sub(r'(?i)(x-)dpd(?=-|[\x27\x22])',lambda m:m.group(1)+('MDPD' if m.group(0)[-3:].isupper() else 'mdpd'),s)
         s=re.sub(r'data:image/(png|jpeg|jpg|webp|x-icon);base64,([A-Za-z0-9+/=]{100,})',embedded,s)
         s=re.sub(r'(/mdpd-[A-Za-z0-9_-]+\\.(?:png|jpg|webp|ico))(?:\\?v=[A-Za-z0-9_-]+)?',r'\g<1>?v=dpd2',s)
-        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210c',s)
+        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210d',s)
         p.write_text(s)
 for p in Path('.').glob('*.py'):
     if p.name.startswith(('apply_','test_')) or p.name in ('dpd_rebrand.py','discord_auth.py','mdpd_discord.py'):continue
@@ -89,4 +89,80 @@ document.addEventListener('click',async function(e){
    alert('Sign out could not be completed. Please try again. '+(err?.message||''));
  }
 },true);
+""")
+
+# Owner-only branding upload through the existing authenticated mutation pipeline.
+p=Path('app.py');src=p.read_text()
+anchor="        if a=='profile-avatar':"
+assert src.count(anchor)==1
+src=src.replace(anchor,'''        if a=='branding-upload':
+            require(u and u.get('level')==7,'Owner access required.',403)
+            import base64,io,os
+            from PIL import Image,ImageOps
+            from pathlib import Path
+            kind=d.get('kind')
+            require(kind in ('banner','badge'),'Invalid artwork type.',400)
+            try:
+                raw=base64.b64decode(d.get('image',''),validate=True)
+                if len(raw)>1800000:raise ValueError()
+                with Image.open(io.BytesIO(raw)) as im:
+                    if im.format not in ('JPEG','PNG','WEBP') or im.width*im.height>16000000:raise ValueError()
+                    im=ImageOps.exif_transpose(im).convert('RGBA')
+                if kind=='banner':
+                    im.thumbnail((2048,1000))
+                    assets={'mdpd-homepage-banner.jpg':im.convert('RGB')}
+                else:
+                    im.thumbnail((600,600))
+                    assets={'mdpd-official-logo.png':im,'mdpd-reference-badge.webp':im}
+                    for f in (ROOT/'static').glob('mdpd-app-*.png'):
+                        with Image.open(f) as old: size=old.size
+                        assets[f.name]=ImageOps.contain(im,size)
+                folder=Path('/data/branding');folder.mkdir(parents=True,exist_ok=True)
+                for name,img in assets.items():
+                    fmt={'jpg':'JPEG','png':'PNG','webp':'WEBP'}[name.rsplit('.',1)[1]]
+                    temp=folder/(name+'.tmp')
+                    img.save(temp,format=fmt);os.replace(temp,folder/name)
+                    target=ROOT/'static'/name
+                    temp=target.with_suffix('.tmp');img.save(temp,format=fmt);os.replace(temp,target)
+            except (ValueError,OSError,TypeError):
+                require(False,'Invalid image or image too large.',400)
+            audit(c,u,'Branding updated',kind)
+            return {'ok':True}
+'''+anchor)
+src=src.replace("1500000 if path=='/api/profile-avatar' else 100000","2600000 if path=='/api/branding-upload' else 1500000 if path=='/api/profile-avatar' else 100000")
+# Restore persistent artwork before the server starts.
+src+="\n"
+needle="        if website_release_notice.marker(self,method,path): return"
+assert src.count(needle)==1
+src=src.replace(needle,'''        if method=='GET' and path in ('/mdpd-homepage-banner.jpg','/mdpd-official-logo.png','/mdpd-reference-badge.webp'):
+            from pathlib import Path
+            asset=Path('/data/branding')/path[1:]
+            if asset.is_file():
+                raw=asset.read_bytes()
+                self.send_response(200);self.send_header('Content-Type',{'jpg':'image/jpeg','png':'image/png','webp':'image/webp'}[path.rsplit('.',1)[1]]);self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw);return
+'''+needle)
+p.write_text(src)
+with (root/'app.js').open('a') as f:
+    f.write(r"""
+function dpdBrandingPanel(){
+ if(!S?.user||Number(S.user.level)!==7)return;
+ const bar=document.querySelector('.topbar');if(!bar||bar.querySelector('.dpd-brand-upload'))return;
+ const b=document.createElement('button');b.type='button';b.className='dpd-brand-upload';b.textContent='Branding';
+ b.onclick=()=>{
+  const kind=confirm('Upload homepage banner? Choose Cancel to upload badge instead.')?'banner':'badge';
+  const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';
+  input.onchange=async()=>{
+   try{
+    const file=input.files[0];if(!file)return;
+    if(file.size>1800000)throw new Error('Choose an image smaller than 1.8 MB.');
+    const image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file)});
+    await api('branding-upload',{kind,image});alert('Artwork saved.');location.reload();
+   }catch(e){alert(e.message||'Upload failed.')}
+  };input.click();
+ };bar.append(b);
+}
+if(typeof document!=='undefined'){
+ const start=()=>{new MutationObserver(dpdBrandingPanel).observe(document.body,{childList:true,subtree:true});dpdBrandingPanel()};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
+}
 """)
