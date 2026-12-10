@@ -151,8 +151,8 @@ src=src.replace(anchor,'''        if a=='branding-upload':
                     fmt={'jpg':'JPEG','png':'PNG','webp':'WEBP'}[name.rsplit('.',1)[1]]
                     temp=folder/(name+'.tmp')
                     img.save(temp,format=fmt);os.replace(temp,folder/name)
-                    target=ROOT/'static'/name
-                    temp=target.with_suffix('.tmp');img.save(temp,format=fmt);os.replace(temp,target)
+                    branding_target=ROOT/'static'/name
+                    temp=branding_target.with_suffix('.tmp');img.save(temp,format=fmt);os.replace(temp,branding_target)
             except (ValueError,OSError,TypeError):
                 require(False,'Invalid image or image too large.',400)
             audit(c,u,'Branding updated',kind)
