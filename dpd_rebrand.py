@@ -32,6 +32,22 @@ for p in root.rglob('*'):
         except (OSError,ValueError):raise
 badge.save(root/'mdpd-official-logo.png')
 banner.save(root/'mdpd-homepage-banner.jpg')
+# Replace embedded legacy artwork as well as named static assets.
+import base64,io
+def embedded(m):
+    kind=m.group(1).lower()
+    try:
+        raw=base64.b64decode(m.group(2),validate=True)
+        with Image.open(io.BytesIO(raw)) as old: size=old.size
+        if min(size)<12:return m.group(0)
+        im=banner.resize(size) if size[0]>size[1]*2 else badge.resize(size)
+        out=io.BytesIO()
+        fmt={'jpeg':'JPEG','jpg':'JPEG','png':'PNG','webp':'WEBP','x-icon':'ICO'}.get(kind)
+        if not fmt:return m.group(0)
+        if fmt=='JPEG':im=im.convert('RGB')
+        im.save(out,format=fmt)
+        return 'data:image/'+kind+';base64,'+base64.b64encode(out.getvalue()).decode()
+    except (ValueError,OSError):return m.group(0)
 def rename(s):
     for a,b in [('MIAMI-DADE<br>','DALLAS<br>'),('MIAMI-DADE POLICE DEPARTMENT','DALLAS POLICE DEPARTMENT'),('Miami-Dade Police Department','Dallas Police Department'),('Miami-Dade','Dallas'),('MIAMI-DADE','DALLAS'),('Miami Dade','Dallas'),('Miami-Dade County','Dallas'),('MDPD','DPD')]:
         if a=='MDPD':
@@ -41,7 +57,9 @@ def rename(s):
 for p in root.rglob('*'):
     if p.is_file() and p.suffix in ('.js','.html','.webmanifest','.css'):
         s=p.read_text();s=rename(s)
-        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210',s)
+        s=re.sub(r'data:image/(png|jpeg|jpg|webp|x-icon);base64,([A-Za-z0-9+/=]{100,})',embedded,s)
+        s=re.sub(r'(/mdpd-[A-Za-z0-9_-]+\\.(?:png|jpg|webp|ico))(?:\\?v=[A-Za-z0-9_-]+)?',r'\g<1>?v=dpd2',s)
+        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210b',s)
         p.write_text(s)
 for p in Path('.').glob('*.py'):
     if p.name.startswith(('apply_','test_')) or p.name in ('dpd_rebrand.py','discord_auth.py','mdpd_discord.py'):continue
