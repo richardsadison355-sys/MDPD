@@ -31,6 +31,68 @@ def handle(h,method,path,db,levels):
         if api:
             if not hmac.compare_digest(h.headers.get('Authorization','').encode(),('Bearer '+key).encode()):
                 h.reply({'error':'Unauthorized'},401);return True
+            if path==prefix+'discipline' and method=='POST':
+                import discord_auth as auth
+                if h.headers.get('Content-Type','').split(';')[0]!='application/json':raise ValueError()
+                d=json.loads(body(h))
+                actor,member_id,interaction=(d.get(k) for k in ('actor','member','interaction'))
+                action=d.get('action')
+                reason=d.get('reason')
+                if d.get('guild_id')!=auth.config()['GUILD_ID'] or not all(auth.snow(x) for x in (actor,member_id,interaction)) or actor==member_id:
+                    h.reply({'error':'Invalid guild, actor or target.'},403);return True
+                if action not in ('strike','remove') or not isinstance(reason,str) or not 1<=len(reason.strip())<=1000:raise ValueError()
+                reason=reason.strip()
+                try:
+                    live=auth.member(actor,fresh=True)
+                    auth.member(member_id,fresh=True)
+                    with db() as c:
+                        tables(c)
+                        c.execute('CREATE TABLE IF NOT EXISTS discord_discipline_receipts(interaction TEXT PRIMARY KEY,actor TEXT NOT NULL,member TEXT NOT NULL,action TEXT NOT NULL,receipt TEXT NOT NULL)')
+                        c.execute('BEGIN IMMEDIATE')
+                        lookup=lambda uid:c.execute('SELECT u.* FROM discord_links l JOIN users u ON u.id=l.user_id WHERE l.discord_id=? AND u.active=1 AND u.deleted=0',(uid,)).fetchone()
+                        a=lookup(actor);t=lookup(member_id)
+                        if not a or not t:
+                            h.reply({'error':'Both members need active linked personnel accounts.'},409);return True
+                        u=auth.cap_user(dict(a),auth.rank_for(live,levels,c),levels)
+                        # Require actual department rank; Discord administrator alone is not sufficient.
+                        import division_center,audit_purge
+                        allowed=division_center.command_clearance(u,levels) if action=='strike' else audit_purge.allowed(u,levels)
+                        if not allowed:
+                            h.reply({'error':'Captain+ required to issue; Commander+ required to remove.'},403);return True
+                        previous=c.execute('SELECT * FROM discord_discipline_receipts WHERE interaction=?',(interaction,)).fetchone()
+                        if previous:
+                            if (previous['actor'],previous['member'],previous['action'])!=(actor,member_id,action):
+                                h.reply({'error':'Conflicting command receipt.'},409);return True
+                            receipt=json.loads(previous['receipt']);receipt['duplicate']=True
+                        else:
+                            if action=='strike':
+                                h.mutate(c,u,'discipline-create',{'target_id':t['id'],'kind':'Strike','reason':reason},{})
+                                strike=c.execute("SELECT id,expires FROM discipline WHERE user_id=? AND issuer_id=? AND kind='Strike' ORDER BY id DESC LIMIT 1",(t['id'],u['id'])).fetchone()
+                                sid=strike['id']
+                                # The Discord command delivers the full notice itself; avoid duplicate generic notices.
+                                c.execute('DELETE FROM division_notice_queue WHERE strike_id=?',(sid,))
+                                c.execute('INSERT INTO audit(actor,action,detail,created) VALUES(?,?,?,datetime(\'now\'))',(u['username'],'Discord strike issued',f'DISC-{sid} | member {t["id"]}'))
+                            else:
+                                matches=c.execute("SELECT id FROM discipline WHERE user_id=? AND kind='Strike' AND expires>? ORDER BY id DESC",(t['id'],int(time.time()))).fetchall()
+                                ids=[row['id'] for row in matches]
+                                sid=d.get('record_id')
+                                if sid is None and len(ids)==1:sid=ids[0]
+                                if sid is None:
+                                    h.reply({'error':'No active strikes.' if not ids else 'Multiple active strikes: specify record_id ('+', '.join(map(str,ids))+').'},409);return True
+                                if type(sid) is not int or sid not in ids:
+                                    h.reply({'error':'Active strike not found for this member.'},404);return True
+                                h.mutate(c,u,'discipline-remove',{'id':sid,'reason':reason,'confirm':'yes'},{})
+                                c.execute('DELETE FROM division_notice_queue WHERE strike_id=?',(sid,))
+                            count=c.execute("SELECT count(*) FROM discipline WHERE user_id=? AND kind='Strike' AND expires>?",(t['id'],int(time.time()))).fetchone()[0]
+                            receipt={'record_id':sid,'active_strikes':count,'action':action,'duplicate':False}
+                            c.execute('INSERT INTO discord_discipline_receipts VALUES(?,?,?,?,?)',(interaction,actor,member_id,action,json.dumps(receipt)))
+                except auth.DiscordError:
+                    h.reply({'error':'Unable to verify current Discord membership or rank.'},403);return True
+                except Exception as e:
+                    if hasattr(e,'status') and hasattr(e,'msg'):
+                        h.reply({'error':str(e.msg)},int(e.status));return True
+                    raise
+                h.reply(receipt);return True
             if path==prefix+'custom-commands' and method in ('GET','POST'):
                 import discord_auth as auth
                 guild=auth.config()['GUILD_ID']
@@ -43,7 +105,7 @@ def handle(h,method,path,db,levels):
                         if d.get('guild_id')!=guild or not auth.snow(actor):h.reply({'error':'Wrong guild or administrator'},403);return True
                         if str(auth.bot(auth.guild_path()).get('owner_id'))!=actor:h.reply({'error':'Only the Discord server owner can publish custom commands'},403);return True
                         name=d.get('name','')
-                        reserved={'setup','mdpd-setup','mdpd-status','mdpd-sync','dashboard','mdpd-link','mdpd-rank','website','mdpd-portal','help','ban','kick','timeout','role','unrole','say','access-level'}
+                        reserved={'setup','mdpd-setup','mdpd-status','mdpd-sync','dashboard','mdpd-link','mdpd-rank','website','mdpd-portal','help','ban','kick','timeout','role','unrole','say','access-level','strike','remove-strike'}
                         if not isinstance(name,str) or not re.fullmatch(r'[a-z0-9_-]{1,32}',name) or name in reserved:raise ValueError()
                         if d.get('action')=='delete':
                             c.execute('DELETE FROM discord_custom_commands WHERE guild_id=? AND name=?',(guild,name))
