@@ -38,10 +38,11 @@ def handle(h,method,path,db,levels):
                 actor,member_id,interaction=(d.get(k) for k in ('actor','member','interaction'))
                 action=d.get('action')
                 reason=d.get('reason')
-                if d.get('guild_id')!=auth.config()['GUILD_ID'] or not all(auth.snow(x) for x in (actor,member_id,interaction)) or actor==member_id:
+                if d.get('guild_id')!=auth.config()['GUILD_ID'] or not all(auth.snow(x) for x in (actor,member_id,interaction)):
                     h.reply({'error':'Invalid guild, actor or target.'},403);return True
                 if action not in ('strike','remove') or not isinstance(reason,str) or not 1<=len(reason.strip())<=1000:raise ValueError()
                 reason=reason.strip()
+                self_test=actor==member_id
                 try:
                     live=auth.member(actor,fresh=True)
                     auth.member(member_id,fresh=True)
@@ -57,8 +58,8 @@ def handle(h,method,path,db,levels):
                         # Require actual department rank; Discord administrator alone is not sufficient.
                         import division_center,audit_purge
                         allowed=division_center.command_clearance(u,levels) if action=='strike' else audit_purge.allowed(u,levels)
-                        if not allowed:
-                            h.reply({'error':'Captain+ required to issue; Commander+ required to remove.'},403);return True
+                        if not allowed or (self_test and not audit_purge.allowed(u,levels)):
+                            h.reply({'error':'Commander+ required for self-tests and removal; Captain+ required to issue strikes to others.'},403);return True
                         previous=c.execute('SELECT * FROM discord_discipline_receipts WHERE interaction=?',(interaction,)).fetchone()
                         if previous:
                             if (previous['actor'],previous['member'],previous['action'])!=(actor,member_id,action):
@@ -66,25 +67,35 @@ def handle(h,method,path,db,levels):
                             receipt=json.loads(previous['receipt']);receipt['duplicate']=True
                         else:
                             if action=='strike':
-                                h.mutate(c,u,'discipline-create',{'target_id':t['id'],'kind':'Strike','reason':reason},{})
+                                if self_test:
+                                    issued=int(time.time())
+                                    c.execute('INSERT INTO discipline(user_id,issuer_id,kind,reason,policy,corrective,issued,expires) VALUES(?,?,?,?,?,?,?,?)',(t['id'],u['id'],'Strike','[OFFICIAL SELF-TEST] '+reason,'DISCORD_SELF_TEST','Remove after testing',issued,issued+7776000))
+                                else:
+                                    h.mutate(c,u,'discipline-create',{'target_id':t['id'],'kind':'Strike','reason':reason},{})
                                 strike=c.execute("SELECT id,expires FROM discipline WHERE user_id=? AND issuer_id=? AND kind='Strike' ORDER BY id DESC LIMIT 1",(t['id'],u['id'])).fetchone()
                                 sid=strike['id']
                                 # The Discord command delivers the full notice itself; avoid duplicate generic notices.
                                 c.execute('DELETE FROM division_notice_queue WHERE strike_id=?',(sid,))
-                                c.execute('INSERT INTO audit(actor,action,detail,created) VALUES(?,?,?,datetime(\'now\'))',(u['username'],'Discord strike issued',f'DISC-{sid} | member {t["id"]}'))
+                                c.execute('INSERT INTO audit(actor,action,detail,created) VALUES(?,?,?,datetime(\'now\'))',(u['username'],'Discord self-test strike issued' if self_test else 'Discord strike issued',f'DISC-{sid} | member {t["id"]}'))
                             else:
                                 matches=c.execute("SELECT id FROM discipline WHERE user_id=? AND kind='Strike' AND expires>? ORDER BY id DESC",(t['id'],int(time.time()))).fetchall()
                                 ids=[row['id'] for row in matches]
+                                if self_test:
+                                    ids=[row['id'] for row in c.execute("SELECT id FROM discipline WHERE user_id=? AND issuer_id=? AND kind='Strike' AND policy='DISCORD_SELF_TEST' AND expires>? ORDER BY id DESC",(t['id'],u['id'],int(time.time())))]
                                 sid=d.get('record_id')
                                 if sid is None and len(ids)==1:sid=ids[0]
                                 if sid is None:
                                     h.reply({'error':'No active strikes.' if not ids else 'Multiple active strikes: specify record_id ('+', '.join(map(str,ids))+').'},409);return True
                                 if type(sid) is not int or sid not in ids:
                                     h.reply({'error':'Active strike not found for this member.'},404);return True
-                                h.mutate(c,u,'discipline-remove',{'id':sid,'reason':reason,'confirm':'yes'},{})
+                                if self_test:
+                                    c.execute("DELETE FROM discipline WHERE id=? AND user_id=? AND issuer_id=? AND policy='DISCORD_SELF_TEST' AND kind='Strike'",(sid,u['id'],u['id']))
+                                    c.execute('INSERT INTO audit(actor,action,detail,created) VALUES(?,?,?,datetime(\'now\'))',(u['username'],'Discord self-test strike removed',f'DISC-{sid} | Reason: {reason}'))
+                                else:
+                                    h.mutate(c,u,'discipline-remove',{'id':sid,'reason':reason,'confirm':'yes'},{})
                                 c.execute('DELETE FROM division_notice_queue WHERE strike_id=?',(sid,))
                             count=c.execute("SELECT count(*) FROM discipline WHERE user_id=? AND kind='Strike' AND expires>?",(t['id'],int(time.time()))).fetchone()[0]
-                            receipt={'record_id':sid,'active_strikes':count,'action':action,'duplicate':False}
+                            receipt={'record_id':sid,'active_strikes':count,'action':action,'duplicate':False,'self_test':self_test}
                             c.execute('INSERT INTO discord_discipline_receipts VALUES(?,?,?,?,?)',(interaction,actor,member_id,action,json.dumps(receipt)))
                 except auth.DiscordError:
                     h.reply({'error':'Unable to verify current Discord membership or rank.'},403);return True
