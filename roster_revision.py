@@ -23,10 +23,6 @@ def revised(raw):
             i,s=matches[0];y=s['origin'][1]
             row=[v for v in data[i] if abs(v['origin'][1]-y)<1.2]
             return i,y,row
-        vi,vy,vr=find_call('1L-03')
-        assert any(norm(s['text'])=='deputychief' for s in vr),'Deputy Chief mismatch'
-        names=[s for s in vr if name_lo<=s['origin'][0]<name_hi and s['text'].strip()]
-        assert not names or (len(names)==1 and norm(names[0]['text'])=='jvasquez'),'Deputy Chief position occupied'
         sn=[(i,s) for i,ss in enumerate(data) for s in ss if norm(s['text'])=='jsnugs' and name_lo<=s['origin'][0]<name_hi]
         assert len(sn)==1,'Snugs name not unique'
         si,ss=sn[0];sy=ss['origin'][1];sr=[v for v in data[si] if abs(v['origin'][1]-sy)<1.2]
@@ -35,16 +31,14 @@ def revised(raw):
             matches=[s for s in row if status_lo<center(s)<status_hi and norm(s['text']) in ('active','inactive','vacant')]
             assert len(matches)==1,'Status not unique'
             return matches[0]
-        vs,st=status(vr),status(sr)
-        assert norm(vs['text']) in ('vacant','active'),'Deputy Chief unexpected status'
-        assert names or norm(vs['text'])=='vacant','Unnamed active Deputy Chief'
+        st=status(sr)
+        assert norm(st['text']) in ('inactive','active'),'Snugs unexpected status'
         delta={'active':0,'inactive':0,'vacant':0}
         changes={}
         def plan(i,s,value,kind):changes.setdefault(i,[]).append((s,value,kind))
-        for i,s,new in [(vi,vs,'ACTIVE'),(si,st,'INACTIVE')]:
+        for i,s,new in [(si,st,'ACTIVE')]:
             old=norm(s['text']);target=new.lower()
             if old!=target:delta[old]-=1;delta[target]+=1;plan(i,s,new,'status')
-        if not names:changes.setdefault(vi,[]).append(({'origin':(name_x,vy),'size':name_size},'J. Vasquez','name'))
         if not changes:return raw,False
         pattern=re.compile(r'^(\d+) positions\s*/\s*(\d+) active\s*/\s*(\d+) vacant(?:\s*/\s*(\d+) inactive)?$',re.I)
         summaries=[]
@@ -66,7 +60,7 @@ def revised(raw):
                 if kind=='status':
                     if wide:
                         assert 8<=size<=10,'Unexpected status font size'
-                        baseline=vy if i==vi and norm(s['text'])==norm(vs['text']) else sy
+                        baseline=sy
                         fill=(.063,.231,.169) if value=='ACTIVE' else (.55,.13,.16)
                         color=(1,1,1);size=8.2;y=baseline-.6
                         rect=fitz.Rect(status_lo,baseline-10.3,status_hi,baseline+2.7)
@@ -86,13 +80,13 @@ def revised(raw):
                 else:page.insert_text((x,y),value,fontname='hebo' if wide else 'helv',fontsize=size,color=(.145,.165,.188))
         result=doc.tobytes(garbage=4,deflate=True)
     with fitz.open(stream=result,filetype='pdf') as check:
-        for i,y,name,status in [(vi,vy,'jvasquez','active'),(si,sy,'jsnugs','inactive')]:
+        for i,y,name,status in [(si,sy,'jsnugs','active')]:
             row=[norm(s['text']) for s in spans(check[i]) if abs(s['origin'][1]-y)<1.2]
             assert name in row and status in row,'Edited row verification failed'
     return result,True
 
 def apply(c,now):
-    key='roster_revision_20261209_vasquez_snugs'
+    key='roster_revision_20261209_snugs_active'
     if c.execute('SELECT 1 FROM settings WHERE key=?',(key,)).fetchone():return
     record=c.execute("SELECT value FROM settings WHERE key='roster_pdf'").fetchone()
     if not record:print('[MDPD] Roster revision skipped: no published roster',flush=True);return
@@ -103,8 +97,8 @@ def apply(c,now):
     except Exception as e:
         print('[MDPD] Roster revision skipped safely: '+(str(e) if isinstance(e,AssertionError) else type(e).__name__),flush=True);return
     if changed:
-        c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('roster_revision_20261209_original_pdf',?)",(record[0],))
+        c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('roster_revision_20261209_snugs_active_original_pdf',?)",(record[0],))
         c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf',?)",(base64.b64encode(result).decode('ascii'),))
         c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf_updated',?)",(now(),))
     c.execute('INSERT INTO settings(key,value) VALUES(?,?)',(key,now()))
-    print('[MDPD] Roster revision '+('applied' if changed else 'already present')+': 1L-03 J. Vasquez active; J. Snugs inactive',flush=True)
+    print('[MDPD] Roster revision '+('applied' if changed else 'already present')+': J. Snugs active',flush=True)
