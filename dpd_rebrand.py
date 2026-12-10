@@ -583,3 +583,33 @@ with (root/'style.css').open('a') as f:
 .dpd-document-name small{font-size:10px;letter-spacing:.04em}
 """)
 p=root/'index.html';src=p.read_text();src=re.sub(r'/(app\.js|style\.css)(?:\?v=[^"\x27\s<>]+)?',r'/\1?v=dpd-documents-20261210',src);p.write_text(src)
+
+
+# Apply the same approved DPD branding to website-originated Discord DMs.
+dm_badge='https://mdpd-production.up.railway.app/dpd-badge-approved.png?v=dpd-dm-20261210'
+dm_banner='https://mdpd-production.up.railway.app/mdpd-homepage-banner.jpg?v=dpd-dm-20261210'
+for filename,title,nonce in (
+    ('division_strike_notice.py','Disciplinary Strike Notice','strike-'),
+    ('personnel_unit.py','Field Training Division | Ride-along Notice','ride-'),
+):
+    p=Path(filename)
+    if not p.is_file():continue
+    src=p.read_text()
+    embed={'title':title,'color':0x102b4d,'author':{'name':'Dallas Police Department','icon_url':dm_badge},'thumbnail':{'url':dm_badge},'image':{'url':dm_banner},'footer':{'text':'Heart of Texas Roleplay | Personnel Administration'}}
+    needle="'allowed_mentions':{'parse':[]},'nonce':'"+nonce+"'"
+    assert src.count(needle)==1,'Discord DM template mismatch: '+filename
+    src=src.replace(needle,"'embeds':["+repr(embed)+"],"+needle,1)
+    if filename=='division_strike_notice.py':
+        src=src.replace('ACRP','HOTRP').replace('Miami-Dade Police Department','Dallas Police Department').replace('MDPD','DPD')
+    else:
+        src=src.replace("'MDPD | Field Training Division","'DPD | Field Training Division")
+    p.write_text(src)
+# Stable, publicly accessible banner endpoint for Discord's image proxy.
+p=Path('app.py');src=p.read_text()
+needle="        if website_release_notice.marker(self,method,path): return"
+assert src.count(needle)==1
+src=src.replace(needle,'''        if method=='GET' and path=='/dpd-discord-banner.jpg':
+            raw=(ROOT/'static'/'mdpd-homepage-banner.jpg').read_bytes()
+            self.send_response(200);self.send_header('Content-Type','image/jpeg');self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','public, max-age=3600');self.end_headers();self.wfile.write(raw);return
+'''+needle)
+p.write_text(src)
