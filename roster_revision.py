@@ -102,3 +102,96 @@ def apply(c,now):
         c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf_updated',?)",(now(),))
     c.execute('INSERT INTO settings(key,value) VALUES(?,?)',(key,now()))
     print('[MDPD] Roster revision '+('applied' if changed else 'already present')+': J. Snugs active',flush=True)
+
+
+# One-time redesign of the published roster, retaining all personnel data.
+from pathlib import Path
+from collections import Counter
+DPD_ROSTER_REVISION='roster_revision_20261210_dpd_design'
+def roster_brand(text):
+    text=re.sub(r'Miami[\s-]+Dade(?:\s+Police\s+Department)?',lambda m:'Dallas Police Department' if 'police' in m.group(0).lower() else 'Dallas',text,flags=re.I)
+    text=re.sub(r'\bAtlantic Coast (?:Roleplay|RP)\b','Heart of Texas Roleplay',text,flags=re.I)
+    return re.sub(r'\bMDPD\b','DPD',text)
+
+def dpd_roster_pdf(raw):
+    logo=Path(__file__).resolve().parent/'static'/'dpd-badge-approved.png'
+    assert logo.is_file(),'Approved Dallas badge is unavailable'
+    navy=(.035,.10,.22);blue=(.08,.20,.37);silver=(.82,.87,.93)
+    ink=(.10,.15,.23);muted=(.31,.39,.50)
+    def tokens(ss):
+        return Counter(t for s in ss for t in s.split())
+    with fitz.open(stream=raw,filetype='pdf') as source, fitz.open() as result:
+        assert 1<=len(source)<=50,'Unsupported roster page count'
+        for index,old in enumerate(source):
+            width,height=old.rect.width,old.rect.height
+            assert 650<=width<=1200 and 450<=height<=1000 and old.rotation==0,'Unsupported roster dimensions'
+            allspans=[s for s in spans(old) if s['text'].strip()]
+            body=[s for s in allspans if s['origin'][1]>=60]
+            head=[s for s in allspans if s['origin'][1]<60]
+            assert len(body)>=8,'Roster is not readable as text'
+            page=result.new_page(width=width,height=height+75)
+            page.draw_rect(fitz.Rect(0,0,width,96),color=None,fill=navy)
+            page.draw_rect(fitz.Rect(0,96,width,101),color=None,fill=silver)
+            page.insert_image(fitz.Rect(24,10,94,88),filename=str(logo),keep_proportion=True)
+            page.insert_text((111,28),'DALLAS POLICE DEPARTMENT',fontname='hebo',fontsize=19,color=(1,1,1))
+            page.insert_text((111,50),'PERSONNEL ROSTER',fontname='hebo',fontsize=14,color=(.85,.90,.98))
+            page.insert_text((111,70),'HEART OF TEXAS ROLEPLAY  |  OFFICE OF COMMAND STAFF',fontname='helv',fontsize=9,color=(.82,.87,.93))
+            # Preserve source summary and metadata, rather than inventing personnel totals.
+            summary=[roster_brand(s['text'].strip()) for s in head if re.search(r'\b(positions|active|vacant|inactive|updated|as of|revision|page)\b',s['text'],re.I)]
+            for j,line in enumerate(summary[:3]):
+                size=min(10,(width-32)/max(fitz.get_text_length(line,fontname='helv',fontsize=1),1))
+                tw=fitz.get_text_length(line,fontname='helv',fontsize=size)
+                page.insert_text((width-24-tw,109+j*10),line,fontname='helv',fontsize=size,color=muted)
+            rows=[]
+            for s in sorted(body,key=lambda s:(s['origin'][1],s['origin'][0])):
+                if not rows or abs(s['origin'][1]-rows[-1][0]['origin'][1])>1.2:rows.append([s])
+                else:rows[-1].append(s)
+            for ri,row in enumerate(rows):
+                row.sort(key=lambda s:s['origin'][0])
+                y=row[0]['origin'][1]+75
+                status=any(norm(s['text']) in ('active','inactive','vacant') for s in row)
+                headings=any(norm(s['text']) in ('callsign','name','rank','status','personnelname','position') for s in row)
+                band=status or headings
+                if band:
+                    rect=fitz.Rect(22,y-max(s['size'] for s in row)-2,width-22,y+3)
+                    page.draw_rect(rect,color=None,fill=blue if headings and not status else ((.94,.96,.99) if ri%2==0 else (1,1,1)))
+                    if status:page.draw_line((22,y+3),(width-22,y+3),color=silver,width=.35)
+                for s in row:
+                    value=roster_brand(s['text'])
+                    x,baseline=s['origin'];baseline+=75
+                    bold=bool(s.get('flags',0)&16) or headings or norm(value) in ('active','inactive','vacant')
+                    font='hebo' if bold else 'helv'
+                    size=float(s['size'])
+                    available=max(2,s['bbox'][2]-s['bbox'][0]+1)
+                    textwidth=fitz.get_text_length(value,fontname=font,fontsize=size)
+                    if textwidth>available:size=max(5,size*available/textwidth)
+                    color=(1,1,1) if headings and not status else ink
+                    if norm(value) in ('active','inactive','vacant'):
+                        color={'active':(.04,.36,.24),'inactive':(.63,.14,.19),'vacant':(.37,.43,.52)}[norm(value)]
+                    page.insert_text((x,baseline),value,fontname=font,fontsize=size,color=color)
+            # Verify every body token (including names, ranks, callsigns and statuses).
+            expected=tokens(roster_brand(s['text']) for s in body)
+            actual=tokens(s['text'] for s in spans(page) if s['origin'][1]>=135-0.1)
+            # Header metadata is above the personnel table.
+            assert actual==expected,'Roster data verification failed'
+        result.set_metadata({'title':'Dallas Police Department | Personnel Roster','author':'Heart of Texas Roleplay','subject':'Office of Command Staff'})
+        return result.tobytes(garbage=4,deflate=True)
+
+_original_roster_apply=apply
+def apply(c,now):
+    _original_roster_apply(c,now)
+    if c.execute('SELECT 1 FROM settings WHERE key=?',(DPD_ROSTER_REVISION,)).fetchone():return
+    record=c.execute("SELECT value FROM settings WHERE key='roster_pdf'").fetchone()
+    if not record:return
+    try:
+        raw=base64.b64decode(record[0],validate=True)
+        new=dpd_roster_pdf(raw)
+        assert len(new)<=2097152,'Redesigned roster exceeds upload limit'
+    except Exception as e:
+        print('[DPD] Roster redesign skipped safely: '+(str(e) if isinstance(e,AssertionError) else type(e).__name__),flush=True)
+        return
+    c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",(DPD_ROSTER_REVISION+'_original_pdf',record[0]))
+    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf',?)",(base64.b64encode(new).decode('ascii'),))
+    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf_updated',?)",(now(),))
+    c.execute("INSERT INTO settings(key,value) VALUES(?,?)",(DPD_ROSTER_REVISION,now()))
+    print('[DPD] Roster redesign applied: approved Dallas badge, navy/silver layout; personnel data verified',flush=True)
