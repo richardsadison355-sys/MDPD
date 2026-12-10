@@ -68,3 +68,23 @@ for p in Path('.').glob('*.py'):
     for a,b in [('MIAMI-DADE POLICE DEPARTMENT','DALLAS POLICE DEPARTMENT'),('Miami-Dade Police Department','Dallas Police Department'),('MIAMI-DADE','DALLAS'),('Miami-Dade','Dallas')]:s=s.replace(a,b)
     p.write_text(s)
 print('Dallas roleplay artwork and portal branding installed',flush=True)
+
+# Capture sign-out before other dashboard handlers; use the existing authenticated logout API.
+appjs=root/'app.js'
+with appjs.open('a') as f:
+    f.write(r"""
+document.addEventListener('click',async function(e){
+ const b=e.target?.closest?.('[data-action="logout"],[data-action="signout"],[data-action="sign-out"],button,a');
+ if(!b||(!['logout','signout','sign-out'].includes(b.dataset.action)&&!/^\s*(sign out|log out|logout)\s*$/i.test(b.textContent||'')))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ if(b.dataset.dpdSigningOut)return;
+ b.dataset.dpdSigningOut='1';
+ try{
+   await api('logout',{});
+   location.replace('/');
+ }catch(err){
+   delete b.dataset.dpdSigningOut;
+   alert('Sign out could not be completed. Please try again. '+(err?.message||''));
+ }
+},true);
+""")
