@@ -67,9 +67,10 @@ def role_name(name):
     if value.startswith('★》') and value.endswith('《★'):
         value=value[2:-2].strip()
         if value.startswith('mdpd '):value=value[5:].strip()
-    return value[7:].strip() if value.startswith('mdpd | ') else value
+        elif value.startswith('dpd '):value=value[4:].strip()
+    return value[7:].strip() if value.startswith('mdpd | ') else value[6:].strip() if value.startswith('dpd | ') else value
 def generated_rank_role(r,levels):
-    return r.get('name','') in {'MDPD | '+rank for rank in levels}
+    return r.get('name','') in {prefix+rank for rank in levels for prefix in ('MDPD | ','DPD | ')}
 def discover_mapping(rs,levels,explicit,guild_id):
     # Exact department rank names and a small set of known aliases only.
     # Duplicate or ambiguous names cannot auto-map; managed roles never map.
@@ -335,6 +336,8 @@ def provision_sweep(db,levels,one,audit,now,hashpw):
     return counts
 def provision_worker(db,levels,one,audit,now,hashpw):
     global SYNC_STATUS
+    try: dpd_role_rebrand()
+    except Exception as exc: print('[DPD] Role rebrand unavailable: '+type(exc).__name__,flush=True)
     while True:
         try:
             counts=provision_sweep(db,levels,one,audit,now,hashpw)
@@ -514,3 +517,30 @@ def mutate(a,c,u,d,levels,require,one,integer,target,can_manage,audit,now):
             return {'ok':True}
         require(False,'Unknown Discord action.',404)
     except DiscordError as e:require(False,str(e),502)
+
+def dpd_role_rebrand():
+    roles=role_catalog(fresh=True)
+    guild=config()['GUILD_ID']
+    me=bot('/users/@me')
+    member_data=bot(guild_path()+'/members/'+me['id'])
+    mine=set(member_data.get('roles',[]))
+    top=max((r.get('position',0) for r in roles if r['id'] in mine),default=0)
+    names={r['name'].casefold() for r in roles}
+    done=skipped=failed=0
+    for r in roles:
+        old=r['name']
+        new=re.sub(r'miami[ -]dade','Dallas',old,flags=re.I)
+        new=re.sub(r'(?<![A-Za-z0-9])MDPD(?![A-Za-z0-9])','DPD',new,flags=re.I)
+        if new==old:continue
+        if r.get('managed') or r['id']==guild or r.get('position',0)>=top or new.casefold() in names:
+            skipped+=1;print('[DPD] Role skipped: '+old,flush=True);continue
+        try:
+            result=bot(guild_path()+'/roles/'+r['id'],method='PATCH',data={'name':new})
+            if result.get('id')!=r['id'] or result.get('name')!=new:raise DiscordError('Role update not verified')
+            names.add(new.casefold());done+=1
+            print('[DPD] Role renamed: '+old+' -> '+new,flush=True)
+        except DiscordError:
+            failed+=1;print('[DPD] Role rename failed: '+old,flush=True)
+        time.sleep(1)
+    with CACHE_LOCK:ROLE_CACHE.clear()
+    print('[DPD] Role rebrand summary: '+json.dumps({'renamed':done,'skipped':skipped,'failed':failed}),flush=True)
