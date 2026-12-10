@@ -90,3 +90,30 @@ p.write_text(p.read_text()+'''
 p=Path('static/style.css');p.write_text(p.read_text()+'''
 .loa-wizard-modal:not([open]){display:none!important}.loa-wizard-modal[open]{overflow:auto}.loa-wizard-modal .loa-step-list{grid-template-columns:repeat(4,minmax(0,1fr))}.loa-wizard-modal .ride-field input{min-height:48px;width:100%;box-sizing:border-box}.loa-wizard-modal .ride-field textarea{min-height:170px;width:100%;box-sizing:border-box}.loa-wizard-modal .ride-wizard-header h2{color:#f4e5b6!important}.loa-wizard-modal .ride-wizard-form>.mdpd-form-masthead{display:none!important}
 ''')
+
+
+# Roster-specific masthead, retaining existing download, upload and viewing controls.
+p=Path('static/app.js')
+p.write_text(p.read_text()+r"""
+function dpdRosterMasthead(){
+ for(const reader of document.querySelectorAll('.roster-reader')){
+  if(reader.querySelector('.dpd-roster-masthead'))continue;
+  const section=document.createElement('header');section.className='dpd-roster-masthead';
+  section.innerHTML='<img src="/dpd-badge-approved.png?v=20261210-2" alt="Dallas Police Department badge"><div><small>HEART OF TEXAS ROLEPLAY · OFFICE OF COMMAND STAFF</small><h2>Dallas Police Department</h2><p>Personnel Roster</p></div>';
+  reader.prepend(section);
+ }
+}
+if(typeof document!=='undefined'){
+ const start=()=>{dpdRosterMasthead();new MutationObserver(dpdRosterMasthead).observe(document.body,{childList:true,subtree:true});};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+}
+""")
+p=Path('static/style.css')
+p.write_text(p.read_text()+"""
+.dpd-roster-masthead{display:flex;gap:20px;align-items:center;box-sizing:border-box;background:linear-gradient(115deg,#07152c,#163963)!important;color:white!important;padding:22px 24px;border-radius:10px;border-bottom:4px solid #b8c8dd;margin-bottom:18px}
+.dpd-roster-masthead img{width:84px;height:96px;object-fit:contain;flex:none}
+.dpd-roster-masthead h2{font-size:clamp(19px,3vw,30px);margin:7px 0!important;color:#fff!important}
+.dpd-roster-masthead small{color:#c9d9ec!important;font-size:11px;letter-spacing:.07em}
+.dpd-roster-masthead p{color:#e0e8f4!important;margin:0;font-weight:650}
+@media(max-width:550px){.dpd-roster-masthead{padding:14px;gap:12px}.dpd-roster-masthead img{width:56px;height:70px}.dpd-roster-masthead small{font-size:9px}}
+""")
