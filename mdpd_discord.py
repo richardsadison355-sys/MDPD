@@ -31,6 +31,47 @@ def handle(h,method,path,db,levels):
         if api:
             if not hmac.compare_digest(h.headers.get('Authorization','').encode(),('Bearer '+key).encode()):
                 h.reply({'error':'Unauthorized'},401);return True
+            if path==prefix+'announcement' and method=='POST':
+                import discord_auth as auth
+                import division_center
+                if h.headers.get('Content-Type','').split(';')[0]!='application/json':raise ValueError()
+                d=json.loads(body(h))
+                actor,interaction=d.get('actor'),d.get('interaction')
+                title,message=d.get('title'),d.get('message')
+                if d.get('guild_id')!=auth.config()['GUILD_ID'] or not all(auth.snow(x) for x in (actor,interaction)):
+                    h.reply({'error':'Invalid guild or command member.'},403);return True
+                if not isinstance(title,str) or not isinstance(message,str) or not 1<=len(title.strip())<=100 or not 1<=len(message.strip())<=1500:
+                    h.reply({'error':'Enter a title (1–100 characters) and announcement (1–1500 characters).'},400);return True
+                try:
+                    live=auth.member(actor,fresh=True)
+                    with db() as c:
+                        tables(c)
+                        c.execute('CREATE TABLE IF NOT EXISTS discord_announcement_receipts(interaction TEXT PRIMARY KEY, actor TEXT NOT NULL, announcement_id INTEGER NOT NULL)')
+                        c.execute('BEGIN IMMEDIATE')
+                        local=c.execute('SELECT u.* FROM discord_links l JOIN users u ON u.id=l.user_id WHERE l.discord_id=? AND u.active=1 AND u.deleted=0',(actor,)).fetchone()
+                        if not local:
+                            h.reply({'error':'Link your active personnel account first.'},403);return True
+                        u=auth.cap_user(dict(local),auth.rank_for(live,levels,c),levels)
+                        if not division_center.command_clearance(u,levels) or u.get('must_change') or u.get('must_complete_profile'):
+                            h.reply({'error':'Verified Captain+ Command Staff with completed account setup required.'},403);return True
+                        prior=c.execute('SELECT actor,announcement_id FROM discord_announcement_receipts WHERE interaction=?',(interaction,)).fetchone()
+                        if prior:
+                            if prior['actor']!=actor:
+                                h.reply({'error':'Conflicting command receipt.'},409);return True
+                            result={'announcement_id':prior['announcement_id'],'duplicate':True}
+                        else:
+                            h.mutate(c,u,'announcement-save',{'title':title.strip(),'body':message.strip()},{})
+                            row=c.execute('SELECT id FROM announcements ORDER BY id DESC LIMIT 1').fetchone()
+                            aid=row['id']
+                            c.execute('INSERT INTO discord_announcement_receipts VALUES(?,?,?)',(interaction,actor,aid))
+                            result={'announcement_id':aid,'duplicate':False}
+                except auth.DiscordError:
+                    h.reply({'error':'Unable to verify your current Discord rank.'},403);return True
+                except Exception as e:
+                    if hasattr(e,'status') and hasattr(e,'msg'):
+                        h.reply({'error':str(e.msg)},int(e.status));return True
+                    raise
+                h.reply(result);return True
             if path==prefix+'discipline' and method=='POST':
                 import discord_auth as auth
                 if h.headers.get('Content-Type','').split(';')[0]!='application/json':raise ValueError()
@@ -116,7 +157,7 @@ def handle(h,method,path,db,levels):
                         if d.get('guild_id')!=guild or not auth.snow(actor):h.reply({'error':'Wrong guild or administrator'},403);return True
                         if str(auth.bot(auth.guild_path()).get('owner_id'))!=actor:h.reply({'error':'Only the Discord server owner can publish custom commands'},403);return True
                         name=d.get('name','')
-                        reserved={'setup','mdpd-setup','mdpd-status','mdpd-sync','dashboard','mdpd-link','mdpd-rank','website','mdpd-portal','help','ban','kick','timeout','role','unrole','say','access-level','strike','remove-strike'}
+                        reserved={'setup','mdpd-setup','mdpd-status','mdpd-sync','dashboard','mdpd-link','mdpd-rank','website','mdpd-portal','help','ban','kick','timeout','role','unrole','say','access-level','strike','remove-strike','announcement'}
                         if not isinstance(name,str) or not re.fullmatch(r'[a-z0-9_-]{1,32}',name) or name in reserved:raise ValueError()
                         if d.get('action')=='delete':
                             c.execute('DELETE FROM discord_custom_commands WHERE guild_id=? AND name=?',(guild,name))
