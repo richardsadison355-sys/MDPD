@@ -128,7 +128,7 @@ src=src.replace(anchor,'''        if a=='branding-upload':
             require(u and u.get('level')==7,'Owner access required.',403)
             import base64,io,os
             from PIL import Image,ImageOps
-            from pathlib import Path
+            from pathlib import Path as BrandingPath
             kind=d.get('kind')
             require(kind in ('banner','badge'),'Invalid artwork type.',400)
             try:
@@ -146,7 +146,7 @@ src=src.replace(anchor,'''        if a=='branding-upload':
                     for f in (ROOT/'static').glob('mdpd-app-*.png'):
                         with Image.open(f) as old: size=old.size
                         assets[f.name]=ImageOps.contain(im,size)
-                folder=Path('/data/branding');folder.mkdir(parents=True,exist_ok=True)
+                folder=BrandingPath('/data/branding');folder.mkdir(parents=True,exist_ok=True)
                 for name,img in assets.items():
                     fmt={'jpg':'JPEG','png':'PNG','webp':'WEBP'}[name.rsplit('.',1)[1]]
                     temp=folder/(name+'.tmp')
@@ -164,8 +164,8 @@ src+="\n"
 needle="        if website_release_notice.marker(self,method,path): return"
 assert src.count(needle)==1
 src=src.replace(needle,'''        if method=='GET' and path in ('/mdpd-homepage-banner.jpg','/mdpd-official-logo.png','/mdpd-reference-badge.webp'):
-            from pathlib import Path
-            asset=Path('/data/branding')/path[1:]
+            from pathlib import Path as BrandingPath
+            asset=BrandingPath('/data/branding')/path[1:]
             if asset.is_file():
                 raw=asset.read_bytes()
                 self.send_response(200);self.send_header('Content-Type',{'jpg':'image/jpeg','png':'image/png','webp':'image/webp'}[path.rsplit('.',1)[1]]);self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw);return
