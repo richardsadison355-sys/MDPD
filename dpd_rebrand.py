@@ -61,7 +61,7 @@ for p in root.rglob('*'):
         s=re.sub(r'(?i)(x-)dpd(?=-|[\x27\x22])',lambda m:m.group(1)+('MDPD' if m.group(0)[-3:].isupper() else 'mdpd'),s)
         s=re.sub(r'data:image/(png|jpeg|jpg|webp|x-icon);base64,([A-Za-z0-9+/=]{100,})',embedded,s)
         s=re.sub(r'(/mdpd-[A-Za-z0-9_-]+\\.(?:png|jpg|webp|ico))(?:\\?v=[A-Za-z0-9_-]+)?',r'\g<1>?v=dpd2',s)
-        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210d',s)
+        if p.name=='index.html':s=re.sub(r'(/(?:app.js|style.css)\\?v=)[^"\x27 ]+',r'\g<1>dpd-20261210e',s)
         p.write_text(s)
 for p in Path('.').glob('*.py'):
     if p.name.startswith(('apply_','test_')) or p.name in ('dpd_rebrand.py','discord_auth.py','mdpd_discord.py'):continue
@@ -165,4 +165,59 @@ if(typeof document!=='undefined'){
  const start=()=>{new MutationObserver(dpdBrandingPanel).observe(document.body,{childList:true,subtree:true});dpdBrandingPanel()};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 }
+""")
+
+# Dallas homepage layout, preserving the original sign-in controls and public resources.
+with (root/'app.js').open('a') as f:
+    f.write(r"""
+function dpdHomepage(){
+ const hero=document.querySelector('.landing-public .landing-hero');
+ if(!hero||hero.dataset.dpdHome)return;
+ const page=hero.closest('.landing-public'),header=page.querySelector('.pubnav'),content=page.querySelector('.landing-leadership');
+ if(!header||!content)return;
+ hero.dataset.dpdHome='1';page.classList.add('dpd-home-theme');
+ const brand=header.querySelector('.landing-header-brand');
+ if(brand)brand.innerHTML='<img src="/mdpd-reference-badge.webp" alt="Dallas Police roleplay badge"><span><strong>DALLAS<br>POLICE DEPARTMENT</strong><small>PERSONNEL PORTAL</small></span>';
+ const nav=header.querySelector('.landing-nav');
+ if(nav)nav.innerHTML='<a href="/#mdpd-home">⌂ Home</a><a href="/?view=login">▤ Forms</a><a href="/?view=login">▱ Documents</a><a href="/?view=login">♟ Roster</a><a href="/?view=login">◇ Training</a><a href="/#mdpd-divisions">⬡ Divisions</a><a href="/api/mdpd-contact">Support</a><a href="/?view=login" data-landing-login>Sign in</a>';
+ const quick=content.querySelector('.landing-quicklinks');
+ if(quick)quick.innerHTML=[['▤','Submit a Report','File operational reports and documentation','/?view=login'],['◇','Training Center','Access training, records and certifications','/?view=login'],['♟','Department Roster','View personnel and assignments','/?view=login'],['◉','Support Center','Create or manage a support ticket','/api/mdpd-contact']].map(x=>'<a href="'+x[3]+'"><i aria-hidden="true">'+x[0]+'</i><span><strong>'+x[1]+'</strong><small>'+x[2]+'</small></span><b>›</b></a>').join('');
+ const panels=document.createElement('section');panels.className='dpd-home-panels';panels.innerHTML='<article><h2>Office of the Command Staff</h2><div><img src="/mdpd-official-logo.png" alt=""><span><strong>Welcome to the Dallas Police Department Personnel Portal</strong><p>Manage reports, training, divisions, forms and departmental resources for Atlantic Coast Roleplay.</p></span></div></article><article><h2>Department Announcements</h2><div><span><strong>DPD Personnel Portal</strong><p>Sign in to view current departmental announcements and operational updates.</p><a href="/?view=login">Open personnel portal</a></span></div></article>';
+ if(quick)quick.after(panels);
+ const banner=hero.querySelector('.mdpd-home-banner');if(banner)banner.src='/mdpd-homepage-banner.jpg?v=dpd-home-5';
+}
+if(typeof document!=='undefined'){
+ const init=()=>{dpdHomepage();new MutationObserver(dpdHomepage).observe(document.body,{childList:true,subtree:true})};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+}
+""")
+with (root/'style.css').open('a') as f:
+    f.write("""
+.dpd-home-theme{background:#f4f6fa;color:#101b30}
+.dpd-home-theme .pubnav{background:#071b3c!important;color:white!important;display:flex!important;flex-wrap:wrap;align-items:center;padding:12px 24px!important;gap:18px;border-bottom:4px solid white}
+.dpd-home-theme .landing-header-brand{display:flex;align-items:center;gap:12px;color:white!important;text-decoration:none}
+.dpd-home-theme .landing-header-brand img{width:66px;height:76px;object-fit:contain}
+.dpd-home-theme .landing-header-brand strong{font-size:22px;line-height:1.05;font-style:italic;color:white}
+.dpd-home-theme .landing-header-brand small{display:block;color:white;letter-spacing:2px;font-size:11px}
+.dpd-home-theme .landing-nav-wrap{flex:1;background:transparent!important;min-width:0}
+.dpd-home-theme .landing-nav{display:flex;flex-wrap:wrap;justify-content:space-around;gap:10px;background:transparent!important}
+.dpd-home-theme .landing-nav a{color:white!important;font-weight:650;white-space:nowrap}
+.dpd-home-theme .landing-intro{padding:0!important;max-width:none!important;width:100%!important;min-height:0!important}
+.dpd-home-theme .mdpd-home-banner{display:block;width:100%!important;height:auto!important;object-fit:contain!important;position:static!important}
+.dpd-home-theme .landing-hero-copy{display:none!important}
+.dpd-home-theme .landing-hero{padding:0!important;min-height:0!important;max-width:none!important}
+.dpd-home-theme .landing-quicklinks{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:22px 24px;background:#f4f6fa}
+.dpd-home-theme .landing-quicklinks a{display:flex;align-items:center;gap:14px;background:#0b2248!important;color:white!important;border-radius:9px;padding:18px;text-decoration:none;min-height:90px}
+.dpd-home-theme .landing-quicklinks i{font-size:32px;font-style:normal}
+.dpd-home-theme .landing-quicklinks strong,.dpd-home-theme .landing-quicklinks small{display:block;color:white}
+.dpd-home-theme .landing-quicklinks small{font-size:12px;font-weight:400;margin-top:5px}
+.dpd-home-theme .landing-quicklinks b{margin-left:auto;color:white}
+.dpd-home-panels{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:0 24px 24px}
+.dpd-home-panels article{border:1px solid #d6deeb;background:white;border-radius:9px;overflow:hidden}
+.dpd-home-panels h2{font-size:19px;margin:0;padding:14px 18px;background:#0b2248;color:white}
+.dpd-home-panels article>div{display:flex;gap:14px;padding:18px;align-items:center}
+.dpd-home-panels img{width:76px;height:88px;object-fit:contain}
+.dpd-home-panels p{margin:8px 0;font-size:14px}
+@media(max-width:1000px){.dpd-home-theme .landing-quicklinks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.dpd-home-theme .landing-quicklinks,.dpd-home-panels{grid-template-columns:1fr;padding:12px}.dpd-home-theme .pubnav{padding:10px!important}}
 """)
