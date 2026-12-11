@@ -223,7 +223,7 @@ def apply(c,now):
                 return matches[0]
             name=one(old,('arichards',));vacant= min((s for s in new if norm(s['text'])=='vacant'),key=lambda s:abs(s['origin'][0]-name['origin'][0]))
             # Vacancy may also appear in status; select name by matching column.
-            assert abs(name['origin'][0]-vacant['origin'][0])<25,'Name columns differ'
+            assert vacant['origin'][0]<next(s['origin'][0] for s in new if s['text'].strip()=='1L-05'),'Vacant name is not in name column'
             oldstatus=one(old,('active',))
             newstatus=[s for s in new if norm(s['text'])=='vacant' and s is not vacant]
             assert len(newstatus)==1,'Captain status missing'
