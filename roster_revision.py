@@ -256,3 +256,19 @@ def apply(c,now):
     c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf_updated',?)",(now(),))
     c.execute("INSERT INTO settings(key,value) VALUES(?,?)",(key,now()))
     print('[DPD] Richards roster move applied: Captain 1L-05',flush=True)
+
+
+_pdf_apply=apply
+def apply(c,now):
+    _pdf_apply(c,now)
+    key='portal_roster_20261211_richards'
+    if c.execute('SELECT 1 FROM settings WHERE key=?',(key,)).fetchone():return
+    matches=c.execute("SELECT id FROM users WHERE deleted=0 AND (lower(username)='arichards' OR lower(replace(replace(display_name,'.',''),' ',''))='arichards')").fetchall()
+    if len(matches)!=1:
+        print('[DPD] Portal roster update skipped: Richards account not unique',flush=True);return
+    uid=matches[0][0]
+    if c.execute("SELECT 1 FROM users WHERE deleted=0 AND active=1 AND callsign='1L-05' AND id<>?",(uid,)).fetchone():
+        print('[DPD] Portal roster update skipped: callsign already assigned',flush=True);return
+    c.execute("UPDATE users SET rank='Captain',callsign='1L-05' WHERE id=?",(uid,))
+    c.execute("INSERT INTO settings(key,value) VALUES(?,?)",(key,now()))
+    print('[DPD] Main portal roster updated: A. Richards Captain 1L-05',flush=True)
