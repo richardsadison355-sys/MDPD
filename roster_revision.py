@@ -195,3 +195,64 @@ def apply(c,now):
     c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf_updated',?)",(now(),))
     c.execute("INSERT INTO settings(key,value) VALUES(?,?)",(DPD_ROSTER_REVISION,now()))
     print('[DPD] Roster redesign applied: approved Dallas badge, navy/silver layout; personnel data verified',flush=True)
+
+
+# Move Richards to the existing Captain slot, preserving other personnel.
+_previous_apply=apply
+def apply(c,now):
+    _previous_apply(c,now)
+    key='roster_revision_20261211_richards_captain'
+    if c.execute('SELECT 1 FROM settings WHERE key=?',(key,)).fetchone():return
+    record=c.execute("SELECT value FROM settings WHERE key='roster_pdf'").fetchone()
+    if not record:return
+    try:
+        with fitz.open(stream=base64.b64decode(record[0],validate=True),filetype='pdf') as doc:
+            rows={}
+            for i,page in enumerate(doc):
+                ss=spans(page)
+                for call in ('1L-04','1L-05'):
+                    for s in ss:
+                        if s['text'].strip()==call:
+                            assert call not in rows,'Duplicate callsign'
+                            rows[call]=(i,[v for v in ss if abs(v['origin'][1]-s['origin'][1])<1.2])
+            assert len(rows)==2,'Command slots missing'
+            i,old=rows['1L-04'];j,new=rows['1L-05']
+            def one(row,values):
+                matches=[s for s in row if norm(s['text']) in values]
+                assert len(matches)==1,'Unexpected command row'
+                return matches[0]
+            name=one(old,('arichards',));vacant= min((s for s in new if norm(s['text'])=='vacant'),key=lambda s:abs(s['origin'][0]-name['origin'][0]))
+            # Vacancy may also appear in status; select name by matching column.
+            assert abs(name['origin'][0]-vacant['origin'][0])<25,'Name columns differ'
+            oldstatus=one(old,('active',))
+            newstatus=[s for s in new if norm(s['text'])=='vacant' and s is not vacant]
+            assert len(newstatus)==1,'Captain status missing'
+            edits=[(i,name,'Vacant'),(j,vacant,'A. Richards'),(i,oldstatus,'VACANT'),(j,newstatus[0],'ACTIVE')]
+            for pi in {i,j}:
+                page=doc[pi]
+                for idx,s,value in edits:
+                    if idx==pi:page.add_redact_annot(fitz.Rect(s['bbox']),fill=False,cross_out=False)
+                page.apply_redactions(images=0,graphics=0,text=0)
+                for idx,s,value in edits:
+                    if idx!=pi:continue
+                    font='hebo' if s.get('flags',0)&16 else 'helv'
+                    size=s['size'];x,y=s['origin']
+                    color=(.10,.15,.23)
+                    if value in ('ACTIVE','VACANT'):
+                        color=(.04,.36,.24) if value=='ACTIVE' else (.37,.43,.52)
+                        x=(s['bbox'][0]+s['bbox'][2]-fitz.get_text_length(value,fontname=font,fontsize=size))/2
+                    page.insert_text((x,y),value,fontname=font,fontsize=size,color=color)
+            result=doc.tobytes(garbage=4,deflate=True)
+            assert len(result)<=2097152
+        with fitz.open(stream=result,filetype='pdf') as check:
+            for call,expected in [('1L-04','vacant'),('1L-05','arichards')]:
+                pi,row=rows[call]
+                y=next(s['origin'][1] for s in row if s['text'].strip()==call)
+                assert expected in [norm(s['text']) for s in spans(check[pi]) if abs(s['origin'][1]-y)<1.2]
+    except Exception as e:
+        print('[DPD] Richards roster move skipped safely: '+str(e),flush=True);return
+    c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",(key+'_original_pdf',record[0]))
+    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf',?)",(base64.b64encode(result).decode('ascii'),))
+    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('roster_pdf_updated',?)",(now(),))
+    c.execute("INSERT INTO settings(key,value) VALUES(?,?)",(key,now()))
+    print('[DPD] Richards roster move applied: Captain 1L-05',flush=True)
