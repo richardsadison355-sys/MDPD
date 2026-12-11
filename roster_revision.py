@@ -221,13 +221,13 @@ def apply(c,now):
                 matches=[s for s in row if norm(s['text']) in values]
                 assert len(matches)==1,'Unexpected command row'
                 return matches[0]
-            name=one(old,('arichards',));vacant= min((s for s in new if norm(s['text'])=='vacant'),key=lambda s:abs(s['origin'][0]-name['origin'][0]))
-            # Vacancy may also appear in status; select name by matching column.
-            assert abs(vacant['origin'][0]-name['origin'][0]) < abs(vacant['origin'][0]-one(old,('active',))['origin'][0]),'Vacant name not distinguishable from status'
+            name=one(old,('arichards',))
+            one(old,('commander',));one(new,('captain',))
+            call=one(new,('1l05',))
+            assert not any(s['origin'][0]<call['origin'][0] and norm(s['text']) not in ('vacant',) for s in new),'Captain name slot occupied'
             oldstatus=one(old,('active',))
-            newstatus=[s for s in new if norm(s['text'])=='vacant' and s is not vacant]
-            assert len(newstatus)==1,'Captain status missing'
-            edits=[(i,name,'Vacant'),(j,vacant,'A. Richards'),(i,oldstatus,'VACANT'),(j,newstatus[0],'ACTIVE')]
+            newstatus=one([s for s in new if s['origin'][0]>call['origin'][0]],('vacant',))
+            edits=[(i,name,''),(i,oldstatus,'VACANT'),(j,newstatus,'ACTIVE')]
             for pi in {i,j}:
                 page=doc[pi]
                 for idx,s,value in edits:
@@ -241,7 +241,8 @@ def apply(c,now):
                     if value in ('ACTIVE','VACANT'):
                         color=(.04,.36,.24) if value=='ACTIVE' else (.37,.43,.52)
                         x=(s['bbox'][0]+s['bbox'][2]-fitz.get_text_length(value,fontname=font,fontsize=size))/2
-                    page.insert_text((x,y),value,fontname=font,fontsize=size,color=color)
+                    if value:page.insert_text((x,y),value,fontname=font,fontsize=size,color=color)
+            doc[j].insert_text((name['origin'][0],call['origin'][1]),'A. Richards',fontname='hebo',fontsize=name['size'],color=(.10,.15,.23))
             result=doc.tobytes(garbage=4,deflate=True)
             assert len(result)<=2097152
         with fitz.open(stream=result,filetype='pdf') as check:
