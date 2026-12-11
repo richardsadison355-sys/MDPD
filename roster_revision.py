@@ -263,6 +263,8 @@ def apply(c,now):
     _pdf_apply(c,now)
     key='portal_roster_20261211_richards'
     if c.execute('SELECT 1 FROM settings WHERE key=?',(key,)).fetchone():return
+    columns={row[1] for row in c.execute('PRAGMA table_info(users)')}
+    if not {'id','deleted','active','username','display_name','rank','callsign'}.issubset(columns):return
     matches=c.execute("SELECT id FROM users WHERE deleted=0 AND (lower(username)='arichards' OR lower(replace(replace(display_name,'.',''),' ',''))='arichards')").fetchall()
     if len(matches)!=1:
         print('[DPD] Portal roster update skipped: Richards account not unique',flush=True);return
